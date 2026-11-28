@@ -453,15 +453,13 @@ private fun rememberRenderedMarkdown(
                 addAll(builder.codeRanges(CodeBlockSpan::class.java))
             }
             val renderedRanges = renderedLatexRanges(builder.toString(), codeRanges)
-            if (renderedRanges.size == factoryRanges.size) {
-                renderedRanges.zip(factoryRanges).reversed().forEach { (rendered, factoryRange) ->
-                    builder.setSpan(
-                        LatexPlaceholderSpan(factoryRange),
-                        rendered.first,
-                        rendered.last + 1,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                }
+            pairLatexRanges(builder.toString(), renderedRanges, factoryRanges).reversed().forEach { (rendered, factoryRange) ->
+                builder.setSpan(
+                    LatexPlaceholderSpan(factoryRange),
+                    rendered.first,
+                    rendered.last + 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
             }
         }
         builder
@@ -477,6 +475,27 @@ internal fun renderedLatexRanges(text: String, codeRanges: List<IntRange>): List
         for (i in range) if (i in chars.indices && chars[i] == '$') chars[i] = ' '
     }
     return LATEX_RANGE_REGEX.findAll(chars.concatToString()).map { it.range }.toList()
+}
+
+// CommonMark can consume emphasis markers and backslashes, so compare without them.
+private const val LATEX_KEY_IGNORED = "*_~`\\ \t\r\n\u00A0"
+
+private fun latexKey(latex: String) = latex.filterNot { it in LATEX_KEY_IGNORED }
+
+// A table formula duplicated later in the body pairs with the table's source entry; the drawn math is identical.
+internal fun pairLatexRanges(
+    text: String,
+    rendered: List<IntRange>,
+    formulas: List<LatexRange>,
+): List<Pair<IntRange, LatexRange>> {
+    val keys = formulas.map { latexKey(it.latex) }
+    var next = 0
+    return rendered.mapNotNull { range ->
+        val wanted = latexKey(text.substring(range.first + 2, range.last - 1))
+        val found = (next until formulas.size).firstOrNull { keys[it] == wanted } ?: return@mapNotNull null
+        next = found + 1
+        range to formulas[found]
+    }
 }
 
 /** Debounced: applying spans walks the whole document, which a fast typist would feel. */
