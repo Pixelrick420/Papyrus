@@ -23,4 +23,20 @@ class RenderedLatexRangesTest {
         assertEquals(1, ranges.size)
         assertEquals("F=ma", text.substring(ranges[0].first + 2, ranges[0].last - 1))
     }
+
+    @Test
+    fun `an unpaired code dollar does not consume a later formula`() {
+        val text = "`${DD}code` and ${DD}F=ma${DD}"
+        val ranges = renderedLatexRanges(text, listOf(0 until text.indexOf(" and ")))
+        assertEquals(1, ranges.size)
+        assertEquals("F=ma", text.substring(ranges[0].first + 2, ranges[0].last - 1))
+    }
+
+    @Test
+    fun `a formula at the exclusive end of a code span is kept`() {
+        val text = "`x`${DD}F=ma${DD}"
+        val ranges = renderedLatexRanges(text, listOf(0 until 3))
+        assertEquals(1, ranges.size)
+        assertEquals("F=ma", text.substring(ranges[0].first + 2, ranges[0].last - 1))
+    }
 }

@@ -469,13 +469,15 @@ private fun rememberRenderedMarkdown(
 }
 
 private fun <T : Any> Spanned.codeRanges(type: Class<T>): List<IntRange> =
-    getSpans(0, length, type).map { getSpanStart(it)..getSpanEnd(it) }
+    getSpans(0, length, type).map { getSpanStart(it) until getSpanEnd(it) }
 
-internal fun renderedLatexRanges(text: String, codeRanges: List<IntRange>): List<IntRange> =
-    LATEX_RANGE_REGEX.findAll(text)
-        .filterNot { match -> codeRanges.any { match.range.first in it } }
-        .map { it.range }
-        .toList()
+internal fun renderedLatexRanges(text: String, codeRanges: List<IntRange>): List<IntRange> {
+    val chars = text.toCharArray()
+    for (range in codeRanges) {
+        for (i in range) if (i in chars.indices && chars[i] == '$') chars[i] = ' '
+    }
+    return LATEX_RANGE_REGEX.findAll(chars.concatToString()).map { it.range }.toList()
+}
 
 /** Debounced: applying spans walks the whole document, which a fast typist would feel. */
 @Composable
