@@ -93,6 +93,7 @@ import io.github.pixelrick420.papyrus.viewer.TextChunkView
 import io.github.pixelrick420.papyrus.viewer.loadOrNull
 import io.github.pixelrick420.papyrus.viewer.numberedLines
 import io.github.pixelrick420.papyrus.viewer.direction
+import io.ratex.RaTeXSpan
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.spans.CodeBlockSpan
 import io.noties.markwon.core.spans.CodeSpan
@@ -299,6 +300,7 @@ fun MarkdownViewer(
     }
 
     val scope = rememberCoroutineScope()
+    val latexApplier = remember(latexFactory) { LatexApplier(RaTeXSpan::class.java) }
     LaunchedEffect(latexFactory, highlighted, textPx, textColor) {
         val factory = latexFactory ?: return@LaunchedEffect
         if (factory.ranges.isEmpty()) return@LaunchedEffect
@@ -310,23 +312,11 @@ fun MarkdownViewer(
             val rendered = (from until to).map { deferreds[it].await() }
             val view = textState.view ?: return@LaunchedEffect
             if (textState.text !== highlighted) return@LaunchedEffect
+            for ((range, span) in rendered) latexApplier.resolve(range, span)
             val viewText = SpannableStringBuilder(view.text as Spanned)
-            val placeholders = viewText.getSpans(0, viewText.length, LatexPlaceholderSpan::class.java)
-            var applied = false
-            for ((range, span) in rendered) {
-                val placeholder = placeholders.firstOrNull { it.range == range } ?: continue
-                val start = viewText.getSpanStart(placeholder)
-                val end = viewText.getSpanEnd(placeholder)
-                viewText.removeSpan(placeholder)
-                if (span != null) {
-                    viewText.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                applied = true
-            }
-            if (applied) {
-                view.setText(viewText)
-                view.postInvalidate()
-            }
+            latexApplier.apply(viewText)
+            view.setText(viewText)
+            view.postInvalidate()
             from = to
         }
     }
@@ -424,7 +414,7 @@ private class ArrivalSpans {
     }
 }
 
-private class LatexPlaceholderSpan(val range: LatexRange)
+internal class LatexPlaceholderSpan(val range: LatexRange)
 
 // Table row spans freeze the paint at first draw, so a document with tables gets a fresh `Spanned`
 // whenever the paint changes; one without tables keeps the shared parse and pays nothing.
