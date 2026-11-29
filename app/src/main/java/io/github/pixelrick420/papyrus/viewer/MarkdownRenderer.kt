@@ -15,11 +15,13 @@ import io.noties.markwon.MarkwonSpansFactory
 import io.noties.markwon.core.CoreProps
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.TablePlugin
+import io.noties.markwon.ext.tables.TableTheme
 import io.noties.markwon.ext.tasklist.TaskListPlugin
 import io.noties.markwon.image.DefaultDownScalingMediaDecoder
 import io.noties.markwon.image.ImagesPlugin
 import io.noties.markwon.image.data.DataUriSchemeHandler
 import io.noties.markwon.syntax.SyntaxHighlight
+import io.noties.markwon.utils.Dip
 import org.commonmark.node.AbstractVisitor
 import org.commonmark.node.Heading
 import org.commonmark.node.Image
@@ -55,7 +57,7 @@ internal object MarkdownRenderer {
         return MarkdownRenderResult(
             markwon = Markwon.builder(context)
                 .usePlugin(StrikethroughPlugin.create())
-                .usePlugin(TablePlugin.create(context))
+                .usePlugin(TablePlugin.create(tableTheme(context)))
                 .usePlugin(TaskListPlugin.create(CHECKBOX_FILLED, CHECKBOX_OUTLINE, CHECKBOX_MARK))
                 .usePlugin(AutolinkPlugin())
                 .usePlugin(
@@ -76,6 +78,20 @@ internal object MarkdownRenderer {
             latexFactory = LatexSpanFactory(context, source),
         )
     }
+
+    private fun tableTheme(context: Context): TableTheme {
+        val dip = Dip.create(context)
+        // Start from defaults: the lambda overload of TablePlugin.create begins with an empty theme.
+        return TableTheme.buildWithDefaults(context)
+            .tableCellPadding(dip.toPx(TABLE_CELL_PADDING_DP))
+            .tableBorderWidth(dip.toPx(TABLE_BORDER_WIDTH_DP))
+            .tableHeaderRowBackgroundColor(MarkdownColors.tableHeaderFill)
+            .tableEvenRowBackgroundColor(MarkdownColors.tableEvenRowFill)
+            .build()
+    }
+
+    private const val TABLE_CELL_PADDING_DP = 8
+    private const val TABLE_BORDER_WIDTH_DP = 1
 }
 
 private class ImageLimitPlugin(private val maxImages: Int) : AbstractMarkwonPlugin() {

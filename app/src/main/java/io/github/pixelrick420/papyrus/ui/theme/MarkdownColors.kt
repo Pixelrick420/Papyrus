@@ -20,6 +20,10 @@ object MarkdownColors {
         0xFFE29AC4.toInt(), 0xFF9FD3FA.toInt(), 0xFFC4C4C4.toInt(),
     )
 
+    // Semi-transparent so the page still shows through; opaque enough for body text to keep 4.5:1.
+    const val tableHeaderFill = 0x2E8B949E.toInt()
+    const val tableEvenRowFill = 0x0F8B949E.toInt()
+
     fun headingPalette(dark: Boolean, colorblind: Boolean): IntArray = when {
         dark && colorblind -> colorblindDarkHeadings
         dark -> darkHeadings

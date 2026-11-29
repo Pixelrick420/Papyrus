@@ -45,6 +45,29 @@ class MarkdownColorsTest {
         assertSame(MarkdownColors.colorblindDarkHeadings, MarkdownColors.headingPalette(true, true))
     }
 
+    @Test
+    fun `body text clears 4 point 5 over each table fill`() {
+        val cases = listOf(
+            Triple(MarkdownColors.tableHeaderFill, 0xFFFCFCFC.toInt(), 0xFF1A1A1A.toInt()),
+            Triple(MarkdownColors.tableEvenRowFill, 0xFFFCFCFC.toInt(), 0xFF1A1A1A.toInt()),
+            Triple(MarkdownColors.tableHeaderFill, 0xFF101010.toInt(), 0xFFE6E6E6.toInt()),
+            Triple(MarkdownColors.tableEvenRowFill, 0xFF101010.toInt(), 0xFFE6E6E6.toInt()),
+        )
+        for ((fill, page, body) in cases) {
+            val ratio = contrast(composite(fill, page), body)
+            assertTrue("contrast $ratio is too low", ratio >= MIN_CONTRAST)
+        }
+    }
+
+    private fun composite(foreground: Int, background: Int): Int {
+        val alpha = (foreground ushr 24) and 0xFF
+        fun mix(f: Int, b: Int) = (f * alpha + b * (255 - alpha)) / 255
+        return 0xFF000000.toInt() or
+            (mix((foreground shr 16) and 0xFF, (background shr 16) and 0xFF) shl 16) or
+            (mix((foreground shr 8) and 0xFF, (background shr 8) and 0xFF) shl 8) or
+            mix(foreground and 0xFF, background and 0xFF)
+    }
+
     private fun contrast(a: Int, b: Int): Double {
         val first = luminance(a)
         val second = luminance(b)
