@@ -111,6 +111,7 @@ import io.github.pixelrick420.papyrus.ui.viewer.countOccurrences
 import io.github.pixelrick420.papyrus.ui.viewer.findBlockHits
 import io.github.pixelrick420.papyrus.ui.viewer.findChunkHits
 import io.github.pixelrick420.papyrus.ui.viewer.findMatchRanges
+import io.github.pixelrick420.papyrus.ui.viewer.MarkdownViewState
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import io.noties.markwon.Markwon
 import kotlinx.coroutines.CompletableDeferred
@@ -154,6 +155,7 @@ sealed interface ViewerContent {
         val text: Spanned,
         val encoding: TextEncoding? = null,
         val latexFactory: LatexSpanFactory? = null,
+        val viewState: MarkdownViewState<Spanned> = MarkdownViewState(),
     ) : ViewerContent
 
     // [lexStates] say where each chunk's scan starts, so a block comment crossing a boundary still colours as one; [prose] marks running text, the only kind that hyphenates.

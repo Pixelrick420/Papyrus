@@ -565,6 +565,7 @@ fun ViewerScreen(
                             markwon = content.markwon,
                             source = content.source,
                             text = content.text,
+                            viewState = content.viewState,
                             latexFactory = content.latexFactory,
                             // Empty during an arrival: the mark below is the only one it may light.
                             findQuery = if (arrival != null) "" else find.query,

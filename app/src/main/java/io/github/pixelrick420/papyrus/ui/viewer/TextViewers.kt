@@ -98,8 +98,8 @@ import io.noties.markwon.Markwon
 import io.noties.markwon.core.spans.CodeBlockSpan
 import io.noties.markwon.core.spans.CodeSpan
 import io.noties.markwon.core.spans.LinkSpan
-import io.noties.markwon.ext.tables.TableRowSpan
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -160,6 +160,7 @@ fun MarkdownViewer(
     markwon: Markwon,
     source: String,
     text: Spanned,
+    viewState: MarkdownViewState<Spanned>,
     findQuery: String,
     zoom: ZoomState,
     modifier: Modifier = Modifier,
@@ -181,7 +182,25 @@ fun MarkdownViewer(
     // Pixels, not sp: `TextView.textSize` reads sp, so handing it `toPx()` scaled the body by the
     // density twice.
     val textPx = baseTextPx * zoom.committedScale
-    val rendered = rememberRenderedMarkdown(markwon, source, text, textPx, textColor, linkColor, latexFactory)
+    val paintKey = remember(textPx, textColor, linkColor) { MarkdownPaintKey(textPx, textColor, linkColor) }
+    val decorate = remember(latexFactory) { { base: Spanned -> base.withLatexPlaceholders(latexFactory) } }
+    var rendered by remember(text) {
+        val initial = decorate(text)
+        viewState.seed(initial, paintKey)
+        mutableStateOf<Spanned>(initial)
+    }
+    LaunchedEffect(text, paintKey) {
+        val cached = viewState.request(paintKey)
+        if (cached != null) {
+            rendered = cached
+            return@LaunchedEffect
+        }
+        val fresh = withContext(MarkdownRenderDispatcher + NonCancellable) {
+            decorate(markwon.toMarkdown(source))
+        }
+        viewState.publish(paintKey, fresh)
+        if (viewState.isLatest(paintKey)) rendered = fresh
+    }
     val highlighted = rememberHighlightedText(rendered, findQuery)
     val arrivalRange = remember(text, arrival?.term) {
         arrival?.term?.let { findMatchRanges(text, it).firstOrNull() }
@@ -418,44 +437,25 @@ private class ArrivalSpans {
 
 internal class LatexPlaceholderSpan(val range: LatexRange)
 
-// Table row spans freeze the paint at first draw, so a document with tables gets a fresh `Spanned`
-// whenever the paint changes; one without tables keeps the shared parse and pays nothing.
-@Composable
-private fun rememberRenderedMarkdown(
-    markwon: Markwon,
-    source: String,
-    parsed: Spanned,
-    textPx: Float,
-    textColor: Int,
-    linkColor: Int,
-    latexFactory: LatexSpanFactory?,
-): SpannableStringBuilder {
-    val hasTables = remember(parsed) { parsed.getSpans(0, parsed.length, TableRowSpan::class.java).isNotEmpty() }
-    val base = if (hasTables) {
-        remember(markwon, source, textPx, textColor, linkColor) { markwon.toMarkdown(source) }
-    } else {
-        parsed
-    }
-    return remember(base, latexFactory) {
-        val builder = SpannableStringBuilder(base)
-        val factoryRanges = latexFactory?.ranges.orEmpty()
-        if (factoryRanges.isNotEmpty()) {
-            val codeRanges = buildList {
-                addAll(builder.codeRanges(CodeSpan::class.java))
-                addAll(builder.codeRanges(CodeBlockSpan::class.java))
-            }
-            val renderedRanges = renderedLatexRanges(builder.toString(), codeRanges)
-            pairLatexRanges(builder.toString(), renderedRanges, factoryRanges).reversed().forEach { (rendered, factoryRange) ->
-                builder.setSpan(
-                    LatexPlaceholderSpan(factoryRange),
-                    rendered.first,
-                    rendered.last + 1,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                )
-            }
+private fun Spanned.withLatexPlaceholders(latexFactory: LatexSpanFactory?): SpannableStringBuilder {
+    val builder = SpannableStringBuilder(this)
+    val factoryRanges = latexFactory?.ranges.orEmpty()
+    if (factoryRanges.isNotEmpty()) {
+        val codeRanges = buildList {
+            addAll(builder.codeRanges(CodeSpan::class.java))
+            addAll(builder.codeRanges(CodeBlockSpan::class.java))
         }
-        builder
+        val renderedRanges = renderedLatexRanges(builder.toString(), codeRanges)
+        pairLatexRanges(builder.toString(), renderedRanges, factoryRanges).reversed().forEach { (rendered, factoryRange) ->
+            builder.setSpan(
+                LatexPlaceholderSpan(factoryRange),
+                rendered.first,
+                rendered.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
     }
+    return builder
 }
 
 private fun <T : Any> Spanned.codeRanges(type: Class<T>): List<IntRange> =
