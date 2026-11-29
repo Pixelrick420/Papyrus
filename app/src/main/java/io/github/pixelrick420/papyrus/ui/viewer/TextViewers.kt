@@ -301,7 +301,7 @@ fun MarkdownViewer(
                         modifier = Modifier.fillMaxWidth(),
                         // Native TextView: outside the Compose type system, its size tracks that scale.
                         factory = { context ->
-                            TextView(context).apply {
+                            MarkdownTextView(context).apply {
                                 setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx)
                                 setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
                                 // The setter, not `isTextSelectable = true`: that resolves to the
@@ -324,6 +324,8 @@ fun MarkdownViewer(
                             if (textState.view !== view || textState.text !== highlighted) {
                                 textState.view = view
                                 textState.text = highlighted
+                                // The display may be a collapsed copy with the same offsets; copy reads this.
+                                view.source = highlighted
                                 markwon.setParsedMarkdown(view, highlighted)
                                 view.refreshMarkdownSemantics()
                                 if (pinner.apply { textState.view?.layout }) pinVersion++
