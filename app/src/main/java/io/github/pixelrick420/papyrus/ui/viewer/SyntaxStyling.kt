@@ -19,7 +19,7 @@ class SyntaxPalette private constructor(private val styles: Array<SpanStyle>) {
 
     companion object {
 
-        fun forSurface(surface: Color): SyntaxPalette = if (surface.luminance() < DARK_SURFACE_LUMINANCE) Dark else Light
+        fun forSurface(surface: Color): SyntaxPalette = if (isDarkSurface(surface)) Dark else Light
 
         // Close to GitHub's light and dark code colours: familiar, and checked for contrast on both themes.
         private val Light = build(
@@ -60,10 +60,13 @@ class SyntaxPalette private constructor(private val styles: Array<SpanStyle>) {
                 },
             )
         }
-
-        private const val DARK_SURFACE_LUMINANCE = 0.5f
     }
 }
+
+private const val DARK_SURFACE_LUMINANCE = 0.5f
+
+/** The same surface test the code palette uses, so headings pick light/dark identically. */
+internal fun isDarkSurface(surface: Color): Boolean = surface.luminance() < DARK_SURFACE_LUMINANCE
 
 internal fun SyntaxPalette.codeStyles(): CodeTokenStyles {
     val kinds = TokenKind.entries

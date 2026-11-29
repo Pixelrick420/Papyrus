@@ -79,6 +79,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.pixelrick420.papyrus.R
 import io.github.pixelrick420.papyrus.data.LocationKind
+import io.github.pixelrick420.papyrus.ui.theme.LocalColorblindMode
+import io.github.pixelrick420.papyrus.ui.theme.MarkdownColors
 import io.github.pixelrick420.papyrus.viewer.BlockDirection
 import io.github.pixelrick420.papyrus.viewer.CodeLanguage
 import io.github.pixelrick420.papyrus.viewer.LexStates
@@ -178,6 +180,11 @@ fun MarkdownViewer(
     // The same palette as a source file, picked the same way, so a fenced block matches the code viewer.
     val surface = MaterialTheme.colorScheme.surface
     val codeStyles = remember(surface) { SyntaxPalette.forSurface(surface).codeStyles() }
+    // Light/dark comes from the surface, exactly as for the code palette; colour-blind is a separate switch.
+    val colorblind = LocalColorblindMode.current
+    val headingPalette = remember(surface, colorblind) {
+        MarkdownColors.headingPalette(dark = isDarkSurface(surface), colorblind = colorblind)
+    }
     val baseTextPx = with(LocalDensity.current) { MARKDOWN_BASE_SP.toPx() }
     // Pixels, not sp: `TextView.textSize` reads sp, so handing it `toPx()` scaled the body by the
     // density twice.
@@ -300,8 +307,8 @@ fun MarkdownViewer(
                             // Committed scale, not live: the preview layer paints the in-flight gesture, and
                             // resizing per frame relaid out the whole document.
                             view.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx)
-                            // Code colours follow the theme, which can change while the text stays.
-                            markwon.getPlugin(MarkdownStylePlugin::class.java)?.applyTheme(view, codeStyles)
+                            // Code and heading colours follow the theme, which can change while the text stays.
+                            markwon.getPlugin(MarkdownStylePlugin::class.java)?.applyTheme(view, codeStyles, headingPalette)
                             // Only on a change: setting text kills a copy in progress; the view too, since
                             // `ScaledTypography` composes differently at 1x.
                             if (textState.view !== view || textState.text !== highlighted) {

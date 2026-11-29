@@ -7,9 +7,12 @@ import android.text.TextPaint
 import android.text.style.CharacterStyle
 import android.text.style.UpdateAppearance
 import android.widget.TextView
+import io.github.pixelrick420.papyrus.ui.theme.MarkdownColors
 import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
 import io.noties.markwon.MarkwonConfiguration
+import io.noties.markwon.MarkwonSpansFactory
+import io.noties.markwon.core.CoreProps
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.TablePlugin
 import io.noties.markwon.ext.tasklist.TaskListPlugin
@@ -18,6 +21,7 @@ import io.noties.markwon.image.ImagesPlugin
 import io.noties.markwon.image.data.DataUriSchemeHandler
 import io.noties.markwon.syntax.SyntaxHighlight
 import org.commonmark.node.AbstractVisitor
+import org.commonmark.node.Heading
 import org.commonmark.node.Image
 import org.commonmark.node.Node
 import org.commonmark.node.Text
@@ -111,6 +115,10 @@ internal class MarkdownStylePlugin : AbstractMarkwonPlugin(), SyntaxHighlight {
     var codeStyles: CodeTokenStyles? = null
         private set
 
+    @Volatile
+    var headingPalette: IntArray = MarkdownColors.headingPalette(dark = false, colorblind = false)
+        private set
+
     // A render can run on a worker thread while another runs on the main one, so the budget is per thread.
     private val budgets = ThreadLocal<IntArray>()
 
@@ -118,6 +126,13 @@ internal class MarkdownStylePlugin : AbstractMarkwonPlugin(), SyntaxHighlight {
 
     override fun configureConfiguration(builder: MarkwonConfiguration.Builder) {
         builder.syntaxHighlight(this)
+    }
+
+    override fun configureSpansFactory(builder: MarkwonSpansFactory.Builder) {
+        // Appended, so the tint is applied after Markwon's own heading spans; a child link is applied later still and keeps its colour.
+        builder.appendFactory(Heading::class.java) { _, props ->
+            HeadingTintSpan(CoreProps.HEADING_LEVEL.require(props), this)
+        }
     }
 
     override fun beforeRender(node: Node) {
@@ -145,9 +160,10 @@ internal class MarkdownStylePlugin : AbstractMarkwonPlugin(), SyntaxHighlight {
     override fun beforeSetText(textView: TextView, markdown: Spanned) {
     }
 
-    fun applyTheme(view: TextView, styles: CodeTokenStyles) {
-        if (styles === codeStyles) return
+    fun applyTheme(view: TextView, styles: CodeTokenStyles, palette: IntArray) {
+        if (styles === codeStyles && palette.contentEquals(headingPalette)) return
         codeStyles = styles
+        headingPalette = palette
         view.invalidate()
     }
 
@@ -168,5 +184,14 @@ private class TokenSpan(private val kind: TokenKind, private val owner: Markdown
 
     private companion object {
         const val ITALIC_SKEW = -0.25f
+    }
+}
+
+/** Colours a heading when it draws. Only the colour changes; the heading's metrics stay Markwon's. */
+internal class HeadingTintSpan(val level: Int, private val owner: MarkdownStylePlugin) : CharacterStyle(), UpdateAppearance {
+
+    override fun updateDrawState(ds: TextPaint) {
+        val palette = owner.headingPalette
+        if (level in 1..palette.size) ds.color = palette[level - 1]
     }
 }
