@@ -49,4 +49,5 @@ tools/pptx/corpus/
 
 # The vendored Mermaid engine lives in package build.raft.mermaid.
 !/mermaid/src/main/kotlin/build/
+!/mermaid/src/test/kotlin/build/
 

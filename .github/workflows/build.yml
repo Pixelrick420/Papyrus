@@ -204,7 +204,7 @@ jobs:
         uses: ./.github/actions/setup-android
 
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testDebugUnitTest :mermaid:test
 
       # A committed keystore is a compromised key; secrets are string-only, so it travels base64-encoded.
       - name: Check signing secrets are present
