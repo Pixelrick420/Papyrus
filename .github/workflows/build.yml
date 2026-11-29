@@ -32,6 +32,12 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: ./.github/actions/setup-android
 
+      - name: Verify vendored Mermaid sources
+        run: |
+          tools/vendor-mermaid.sh
+          git status --porcelain --ignored -- mermaid/src
+          test -z "$(git status --porcelain --ignored -- mermaid/src)"
+
       - name: Check
         run: ./gradlew --no-daemon check
 
