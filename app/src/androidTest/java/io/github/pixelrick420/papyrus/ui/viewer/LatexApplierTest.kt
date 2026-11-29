@@ -2,10 +2,16 @@ package io.github.pixelrick420.papyrus.ui.viewer
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.text.Spannable
 import android.text.SpannableString
+import android.text.Selection
 import android.text.Spanned
 import android.text.style.ReplacementSpan
+import android.util.TypedValue
+import android.view.View.MeasureSpec
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.pixelrick420.papyrus.viewer.LatexRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -15,8 +21,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LatexApplierTest {
 
-    private class FakeSpan : ReplacementSpan() {
-        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = 10
+    private class FakeSpan(private val size: Int = 10) : ReplacementSpan() {
+        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = size
 
         override fun draw(
             canvas: Canvas,
@@ -100,5 +106,44 @@ class LatexApplierTest {
 
         assertEquals(0, text.getSpans(0, text.length, FakeSpan::class.java).size)
         assertEquals("\$\$x\$\$", text.toString())
+    }
+
+    @Test
+    fun applyingASpanKeepsTheSelection() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val view = TextView(context)
+        val text = SpannableString("hello world \$\$x\$\$")
+        val range = LatexRange(12, 17, "x", false)
+        text.setSpan(LatexPlaceholderSpan(range), 12, 17, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        view.setText(text)
+        Selection.setSelection(view.text as Spannable, 0, 5)
+        val applier = LatexApplier(FakeSpan::class.java)
+        applier.resolve(range, FakeSpan())
+
+        applier.apply(view.text as Spannable)
+
+        assertEquals(0, view.selectionStart)
+        assertEquals(5, view.selectionEnd)
+    }
+
+    @Test
+    fun applyingASpanReflowsTheLine() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val view = TextView(context)
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, 16f)
+        val text = SpannableString("\$\$x\$\$")
+        val range = LatexRange(0, 5, "x", false)
+        text.setSpan(LatexPlaceholderSpan(range), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        view.setText(text)
+        view.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val before = view.layout.getLineBottom(0) - view.layout.getLineTop(0)
+        val applier = LatexApplier(FakeSpan::class.java)
+        applier.resolve(range, FakeSpan(80))
+
+        applier.apply(view.text as Spannable)
+        view.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+
+        val after = view.layout.getLineBottom(0) - view.layout.getLineTop(0)
+        assert(after > before) { "line height stayed at $before" }
     }
 }

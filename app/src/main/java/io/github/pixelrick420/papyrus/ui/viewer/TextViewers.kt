@@ -100,6 +100,7 @@ import io.noties.markwon.core.spans.CodeSpan
 import io.noties.markwon.core.spans.LinkSpan
 import io.noties.markwon.ext.tables.TableRowSpan
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -187,6 +188,7 @@ fun MarkdownViewer(
     }
     val arrivalSpans = remember { ArrivalSpans() }
     val textState = remember { MarkdownTextState() }
+    val latexApplier = remember(latexFactory) { LatexApplier(RaTeXSpan::class.java) }
     // The column's own 16.dp padding sits above the text inside the scrolled content.
     val contentTopPx = with(LocalDensity.current) { 16.dp.toPx() }
     MarkdownPositionEffects(
@@ -289,6 +291,9 @@ fun MarkdownViewer(
                                 markwon.setParsedMarkdown(view, highlighted)
                                 view.refreshMarkdownSemantics()
                             }
+                            // Restores cached formulas after a re-set, and after find rebuilds the text.
+                            val spanText = view.text as? Spannable
+                            if (spanText != null) latexApplier.apply(spanText)
                             // After any re-set of the text, which drops every span it had.
                             spokenSpans.show(view, spoken, sentenceColor, wordColor)
                             arrivalSpans.show(view, arrivalRange, highlightAlpha, textColor)
@@ -299,25 +304,22 @@ fun MarkdownViewer(
         }
     }
 
-    val scope = rememberCoroutineScope()
-    val latexApplier = remember(latexFactory) { LatexApplier(RaTeXSpan::class.java) }
-    LaunchedEffect(latexFactory, highlighted, textPx, textColor) {
+    LaunchedEffect(latexFactory, textPx, textColor) {
         val factory = latexFactory ?: return@LaunchedEffect
         if (factory.ranges.isEmpty()) return@LaunchedEffect
 
-        val deferreds = factory.createSpans(scope, textPx, textColor)
-        var from = 0
-        while (from < deferreds.size) {
-            val to = minOf(from + LATEX_APPLY_BATCH, deferreds.size)
-            val rendered = (from until to).map { deferreds[it].await() }
-            val view = textState.view ?: return@LaunchedEffect
-            if (textState.text !== highlighted) return@LaunchedEffect
-            for ((range, span) in rendered) latexApplier.resolve(range, span)
-            val viewText = SpannableStringBuilder(view.text as Spanned)
-            latexApplier.apply(viewText)
-            view.setText(viewText)
-            view.postInvalidate()
-            from = to
+        coroutineScope {
+            val deferreds = factory.createSpans(this, textPx, textColor)
+            var from = 0
+            while (from < deferreds.size) {
+                val to = minOf(from + LATEX_APPLY_BATCH, deferreds.size)
+                val rendered = (from until to).map { deferreds[it].await() }
+                for ((range, span) in rendered) latexApplier.resolve(range, span)
+                val text = textState.view?.text as? Spannable ?: continue
+                latexApplier.apply(text)
+                textState.view?.postInvalidate()
+                from = to
+            }
         }
     }
 }
