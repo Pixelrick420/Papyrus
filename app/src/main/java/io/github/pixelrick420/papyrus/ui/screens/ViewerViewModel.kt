@@ -156,6 +156,8 @@ sealed interface ViewerContent {
         val encoding: TextEncoding? = null,
         val latexFactory: LatexSpanFactory? = null,
         val viewState: MarkdownViewState<Spanned> = MarkdownViewState(),
+        /** The notice appended to a cut file, so folds never hide it. */
+        val truncationNotice: String? = null,
     ) : ViewerContent
 
     // [lexStates] say where each chunk's scan starts, so a block comment crossing a boundary still colours as one; [prose] marks running text, the only kind that hyphenates.
@@ -984,7 +986,8 @@ class ViewerViewModel(
                 val decoded = openStream(uri).use { readTextString(it, MAX_MARKDOWN_BYTES, forcedCharset(), StatisticalCharsetGuesser) }
                 // Footnotes move to a list at the end before anything else reads the text; the truncation notice goes after it.
                 val footnoted = MarkdownFootnotes.transform(decoded.text, app.getString(R.string.viewer_footnotes))
-                val source = if (decoded.truncated) footnoted + "\n\n" + app.getString(R.string.viewer_truncated) else footnoted
+                val notice = if (decoded.truncated) app.getString(R.string.viewer_truncated) else null
+                val source = if (notice == null) footnoted else footnoted + "\n\n" + notice
                 // Markwon renders synchronously; RaTeX spans are created asynchronously by LatexSpanFactory.
                 val renderResult = MarkdownRenderer.create(app, source)
                 ViewerContent.Markdown(
@@ -993,6 +996,7 @@ class ViewerViewModel(
                     text = renderResult.markwon.toMarkdown(source),
                     encoding = decoded.encoding,
                     latexFactory = renderResult.latexFactory,
+                    truncationNotice = notice,
                 )
             }
             DocumentFormat.TEXT, DocumentFormat.CODE -> {
