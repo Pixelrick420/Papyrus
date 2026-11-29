@@ -8,12 +8,17 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.customview.widget.ExploreByTouchHelper
+import io.github.pixelrick420.papyrus.R
 import io.noties.markwon.core.spans.HeadingSpan
 import io.noties.markwon.image.AsyncDrawableSpan
 
 // Markdown is one TextView, so TalkBack cannot see its heading and image spans: each heading gets a virtual child marked as a heading, and each image with alt text one that reads it.
-internal fun TextView.exposeMarkdownSemantics(): ExploreByTouchHelper =
-    MarkdownSemantics(this).also { ViewCompat.setAccessibilityDelegate(this, it) }
+internal fun TextView.exposeMarkdownSemantics(
+    sections: () -> List<FoldSection> = { emptyList() },
+    folded: () -> Set<Int> = { emptySet() },
+    onFold: (IntRange) -> Unit = {},
+): ExploreByTouchHelper =
+    MarkdownSemantics(this, sections, folded, onFold).also { ViewCompat.setAccessibilityDelegate(this, it) }
 
 internal fun TextView.refreshMarkdownSemantics() {
     (ViewCompat.getAccessibilityDelegate(this) as? ExploreByTouchHelper)?.invalidateRoot()
@@ -22,22 +27,35 @@ internal fun TextView.refreshMarkdownSemantics() {
 /** What Markwon leaves in the text for an image that names no alt text, so that the span has a character to cover. */
 private const val OBJECT_REPLACEMENT = "\uFFFC"
 
-private class MarkdownSemantics(private val host: TextView) : ExploreByTouchHelper(host) {
+private class MarkdownSemantics(
+    private val host: TextView,
+    private val sections: () -> List<FoldSection>,
+    private val folded: () -> Set<Int>,
+    private val onFold: (IntRange) -> Unit,
+) : ExploreByTouchHelper(host) {
 
-    private class Item(val range: IntRange, val label: String, val isImage: Boolean)
+    private class Item(val range: IntRange, val label: String, val isImage: Boolean, val fold: FoldSection?)
 
     private fun items(): List<Item> {
         val text = host.text as? Spanned ?: return emptyList()
+        val foldables = sections()
         val headings = text.getSpans(0, text.length, HeadingSpan::class.java)
             .map { text.getSpanStart(it) until text.getSpanEnd(it) }
             .filter { !it.isEmpty() && text.subSequence(it.first, it.last + 1).isNotBlank() }
-            .map { Item(it, text.subSequence(it.first, it.last + 1).toString().trim(), isImage = false) }
+            .map { range ->
+                Item(
+                    range,
+                    text.subSequence(range.first, range.last + 1).toString().trim(),
+                    isImage = false,
+                    foldables.firstOrNull { it.heading == range },
+                )
+            }
         // Markwon renders an image over its alt text, which stays in the text under the span.
         val images = text.getSpans(0, text.length, AsyncDrawableSpan::class.java).mapNotNull { span ->
             val range = text.getSpanStart(span) until text.getSpanEnd(span)
             if (range.isEmpty()) return@mapNotNull null
             val alt = text.subSequence(range.first, range.last + 1).toString().replace(OBJECT_REPLACEMENT, "").trim()
-            if (alt.isEmpty()) null else Item(range, alt, isImage = true)
+            if (alt.isEmpty()) null else Item(range, alt, isImage = true, fold = null)
         }
         return (headings + images).sortedBy { it.range.first }
     }
@@ -91,9 +109,39 @@ private class MarkdownSemantics(private val host: TextView) : ExploreByTouchHelp
         } else {
             node.text = item.label
             node.isHeading = true
+            val fold = item.fold
+            if (fold != null) {
+                val collapsed = fold.id in folded()
+                node.isClickable = true
+                node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+                node.addAction(
+                    if (collapsed) AccessibilityNodeInfoCompat.ACTION_EXPAND else AccessibilityNodeInfoCompat.ACTION_COLLAPSE,
+                )
+                val state = host.context.getString(
+                    if (collapsed) R.string.viewer_fold_collapsed else R.string.viewer_fold_expanded,
+                )
+                val hidden = fold.hiddenLines(host.text ?: "")
+                node.stateDescription = if (collapsed) {
+                    val count = host.resources.getQuantityString(R.plurals.viewer_lines_hidden, hidden, hidden)
+                    "$state, $count"
+                } else {
+                    state
+                }
+            }
         }
         setBoundsInScreenFromBoundsInParent(node, rect)
     }
 
-    override fun onPerformActionForVirtualView(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean = false
+    override fun onPerformActionForVirtualView(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+        val fold = items().getOrNull(virtualViewId)?.fold ?: return false
+        when (action) {
+            AccessibilityNodeInfoCompat.ACTION_CLICK -> Unit
+            AccessibilityNodeInfoCompat.ACTION_EXPAND -> if (fold.id !in folded()) return false
+            AccessibilityNodeInfoCompat.ACTION_COLLAPSE -> if (fold.id in folded()) return false
+            else -> return false
+        }
+        onFold(fold.heading)
+        invalidateVirtualView(virtualViewId)
+        return true
+    }
 }

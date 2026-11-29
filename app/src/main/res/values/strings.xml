@@ -154,6 +154,8 @@ access</string>
         <item quantity="one">%1$d line hidden</item>
         <item quantity="other">%1$d lines hidden</item>
     </plurals>
+    <string name="viewer_fold_expanded">expanded</string>
+    <string name="viewer_fold_collapsed">collapsed</string>
     <string name="viewer_chunk_error">Couldn\'t read this part. Tap to retry.</string>
     <string name="viewer_footnotes">Footnotes</string>
     <string name="viewer_encoding_title">Text encoding</string>

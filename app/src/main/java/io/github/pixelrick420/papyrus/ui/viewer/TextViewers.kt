@@ -220,6 +220,17 @@ fun MarkdownViewer(
         val tail = truncationNotice?.let { text.lastIndexOf(it) }?.takeIf { it >= 0 } ?: text.length
         foldSections(text, text.headingMarks(), tail)
     }
+    val sectionsState = rememberUpdatedState(sections)
+    val foldedState = rememberUpdatedState(viewState.folded)
+    val toggleFold = remember(viewState) {
+        { heading: IntRange ->
+            val section = sectionsState.value.firstOrNull { it.heading == heading }
+            if (section != null) {
+                val next = if (section.id in foldedState.value) foldedState.value - section.id else foldedState.value + section.id
+                viewState.setFolded(next)
+            }
+        }
+    }
     val matches = remember(text, settledQuery) {
         if (settledQuery.isBlank()) emptyList() else findMatchRanges(text, settledQuery)
     }
@@ -329,7 +340,7 @@ fun MarkdownViewer(
         snapshotFlow { scroll.isScrollInProgress }.collect { if (it) pinner.cancel() }
     }
 
-    val movement = remember(opener, scroll, contentTopPx, followMarginPx, sections, viewState, reveal) {
+    val movement = remember(opener, scroll, contentTopPx, followMarginPx, toggleFold, reveal) {
         GuardedLinkMovementMethod(
             onLink = { url ->
                 val offset = textState.text?.footnoteOffset(url)
@@ -346,13 +357,7 @@ fun MarkdownViewer(
                     }
                 }
             },
-            onHeadingTap = { heading ->
-                val section = sections.firstOrNull { it.heading == heading }
-                if (section != null) {
-                    val next = if (section.id in viewState.folded) viewState.folded - section.id else viewState.folded + section.id
-                    viewState.setFolded(next)
-                }
-            },
+            onHeadingTap = toggleFold,
             onHeadingPin = { offset -> pinner.capture(textState.view?.layout, offset) },
         )
     }
@@ -376,7 +381,11 @@ fun MarkdownViewer(
                                 // The setter, not `isTextSelectable = true`: that resolves to the
                                 // read-only val.
                                 setTextIsSelectable(true)
-                                exposeMarkdownSemantics()
+                                exposeMarkdownSemantics(
+                                    sections = { sectionsState.value },
+                                    folded = { foldedState.value },
+                                    onFold = toggleFold,
+                                )
                             }
                         },
                         update = { view ->
