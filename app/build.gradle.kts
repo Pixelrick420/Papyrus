@@ -157,6 +157,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.pdfbox.android)
+    implementation(project(":mermaid"))
 
     implementation(libs.markwon.core)
     implementation(libs.markwon.ext.strikethrough)
