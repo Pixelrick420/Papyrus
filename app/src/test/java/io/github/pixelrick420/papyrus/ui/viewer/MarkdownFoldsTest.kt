@@ -69,6 +69,33 @@ class MarkdownFoldsTest {
         assertEquals("# Top\nbody\n", text)
     }
 
+    @Test
+    fun `a nested target opens every parent`() {
+        val text = "# Alpha\nintro\n## Beta\nsub\n"
+        val sections = foldSections(text, listOf(mark(text, "Alpha", 1), mark(text, "Beta", 2)))
+        val target = text.indexOf("sub")
+
+        assertEquals(emptySet<Int>(), setOf(0, 1).revealing(listOf(target), sections))
+    }
+
+    @Test
+    fun `find opens only matching sections and leaves the stored folds alone`() {
+        val text = "# One\nalpha\n# Two\nbeta\n"
+        val sections = foldSections(text, listOf(mark(text, "One", 1), mark(text, "Two", 1)))
+        val folded = setOf(0, 1)
+
+        assertEquals(setOf(0), folded.openForFind(findMatchRanges(text, "beta"), sections))
+        assertEquals(setOf(0, 1), folded)
+    }
+
+    @Test
+    fun `hidden lines count only non blank lines`() {
+        val text = "# Top\na\n\nb\n\n"
+        val section = foldSections(text, listOf(mark(text, "Top", 1))).single()
+
+        assertEquals(2, section.hiddenLines(text))
+    }
+
     private fun mark(text: String, label: String, level: Int): HeadingMark {
         val start = text.indexOf(label)
         check(start >= 0)

@@ -34,7 +34,11 @@ internal class SpokenRange(
     val word: IntRange?,
     val follow: Boolean,
     val viewportHeight: () -> Int,
-)
+) {
+
+    /** The earliest offset being read, which a fold must reveal before the voice follows it. */
+    val target: Int? get() = sentence?.first ?: word?.first
+}
 
 // Before the engine reports a word the whole unit is the sentence.
 internal fun TtsHighlight.rangesIn(source: CharSequence, follow: Boolean, viewportHeight: () -> Int): SpokenRange? {

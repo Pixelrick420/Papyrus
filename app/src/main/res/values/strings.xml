@@ -150,6 +150,10 @@ access</string>
         name="viewer_incomplete"
     >… (part of this document couldn\'t be shown)</string>
     <string name="viewer_truncated">… (file truncated for display)</string>
+    <plurals name="viewer_lines_hidden">
+        <item quantity="one">%1$d line hidden</item>
+        <item quantity="other">%1$d lines hidden</item>
+    </plurals>
     <string name="viewer_chunk_error">Couldn\'t read this part. Tap to retry.</string>
     <string name="viewer_footnotes">Footnotes</string>
     <string name="viewer_encoding_title">Text encoding</string>

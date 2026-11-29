@@ -1,5 +1,6 @@
 package io.github.pixelrick420.papyrus.ui.viewer
 
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.Dispatchers
 
 // TablePlugin shares one mutable TableVisitor between renders from the same Markwon instance.
@@ -25,4 +26,13 @@ class MarkdownViewState<T> {
     }
 
     fun isLatest(key: MarkdownPaintKey): Boolean = latestKey == key
+
+    private val foldState = mutableStateOf(emptySet<Int>())
+
+    /** Folded section ids; a new state is created for each loaded document. */
+    val folded: Set<Int> get() = foldState.value
+
+    fun setFolded(ids: Set<Int>) {
+        foldState.value = ids
+    }
 }

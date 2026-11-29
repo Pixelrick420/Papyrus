@@ -1,5 +1,8 @@
 package io.github.pixelrick420.papyrus.ui.viewer
 
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
@@ -49,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -172,6 +177,7 @@ fun MarkdownViewer(
     arrival: ArrivalHighlight? = null,
     highlightAlpha: Float = 1f,
     latexFactory: LatexSpanFactory? = null,
+    truncationNotice: String? = null,
 ) {
     val scroll = rememberScrollState()
     val geometry = rememberScrollGeometry(scroll)
@@ -208,7 +214,54 @@ fun MarkdownViewer(
         viewState.publish(paintKey, fresh)
         if (viewState.isLatest(paintKey)) rendered = fresh
     }
-    val highlighted = rememberHighlightedText(rendered, findQuery)
+    val settledQuery = rememberSettledQuery(findQuery)
+    val highlighted = rememberHighlightedText(rendered, settledQuery)
+    val sections = remember(text, truncationNotice) {
+        val tail = truncationNotice?.let { text.lastIndexOf(it) }?.takeIf { it >= 0 } ?: text.length
+        foldSections(text, text.headingMarks(), tail)
+    }
+    val matches = remember(text, settledQuery) {
+        if (settledQuery.isBlank()) emptyList() else findMatchRanges(text, settledQuery)
+    }
+    val shownFolded = remember(viewState.folded, matches, sections) {
+        viewState.folded.openForFind(matches, sections)
+    }
+    val foldPalette by rememberUpdatedState(
+        FoldPalette(
+            chip = MaterialTheme.colorScheme.surfaceVariant.toArgb(),
+            ink = MaterialTheme.colorScheme.onSurfaceVariant.toArgb(),
+        ),
+    )
+    val resources = LocalContext.current.resources
+    val labels = remember(shownFolded, sections, text, resources) {
+        val result = mutableMapOf<Int, String>()
+        for (section in sections) {
+            if (section.id in shownFolded) {
+                val count = section.hiddenLines(text)
+                result[section.id] = resources.getQuantityString(R.plurals.viewer_lines_hidden, count, count)
+            }
+        }
+        result
+    }
+    val collapses = remember(shownFolded, sections, labels) {
+        sections.collapsesFor(shownFolded) { section -> FoldChipSpan(labels.getValue(section.id)) { foldPalette } }
+    }
+    // Collapsing walks every span in the document, so it runs off the main thread. With no folds the
+    // highlighted instance is already the display and needs no copy at all.
+    val display by produceState(initialValue = highlighted, highlighted, collapses) {
+        value = if (collapses.isEmpty()) highlighted else withContext(MarkdownRenderDispatcher + NonCancellable) {
+            highlighted.collapsed(collapses)
+        }
+    }
+    val revealOffset: suspend (Int) -> Unit = { offset ->
+        val next = viewState.folded.revealing(listOf(offset), sections)
+        if (next != viewState.folded) {
+            viewState.setFolded(next)
+            // The new display reaches the TextView a composition and a measure later.
+            withFrameNanos { }
+        }
+    }
+    val reveal by rememberUpdatedState(revealOffset)
     val arrivalRange = remember(text, arrival?.term) {
         arrival?.term?.let { findMatchRanges(text, it).firstOrNull() }
     }
@@ -225,6 +278,7 @@ fun MarkdownViewer(
         position = position,
         target = rememberRestoredTarget(LocationKind.CHAR, text.length, position),
         contentTopPx = contentTopPx,
+        reveal = revealOffset,
     )
     val spoken = rememberSpokenRange(speaking, text, ttsLocked) { scroll.viewportSize }
     val spokenSpans = remember { SpokenSpans() }
@@ -234,13 +288,14 @@ fun MarkdownViewer(
     val followScope = rememberCoroutineScope()
     val followMemo = remember { MarkdownFollowMemo() }
     val followMarginPx = with(LocalDensity.current) { FollowTopMargin.toPx() }
-    val spokenOffset = spoken?.let { it.word?.first ?: it.sentence?.first }
+    val spokenOffset = spoken?.target
     LaunchedEffect(spokenOffset, ttsLocked) {
         if (spokenOffset == null || !ttsLocked) {
             // Unlocked, or nothing is being read: locking again starts from nothing and follows at once.
             followMemo.line = -1
             return@LaunchedEffect
         }
+        reveal(spokenOffset)
         snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
         val layout = textState.view?.layout ?: return@LaunchedEffect
         val line = layout.getLineForOffset(spokenOffset.coerceIn(0, layout.text.length))
@@ -256,20 +311,6 @@ fun MarkdownViewer(
         }
     }
     val opener = LocalLinkOpener.current
-    val movement = remember(opener, scroll, contentTopPx, followMarginPx) {
-        GuardedLinkMovementMethod { url ->
-            val offset = textState.text?.footnoteOffset(url)
-            val layout = textState.view?.layout
-            if (offset == null || layout == null) {
-                opener(url)
-            } else {
-                val line = layout.getLineForOffset(offset.coerceIn(0, layout.text.length))
-                val target = (contentTopPx + layout.getLineTop(line) - followMarginPx).roundToInt().coerceIn(0, scroll.maxValue)
-                followScope.launch { scroll.animateScrollTo(target, spring(stiffness = Spring.StiffnessMediumLow)) }
-            }
-        }
-    }
-
     // A commit re-wraps the text, so the anchor pins the paragraph at the commit; the text reaches its
     // new height a measure later, so the scroll follows and the bridge paints between.
     val anchor = remember(scroll) { ScrollZoomAnchor(scroll, horizontal = false) }
@@ -286,6 +327,34 @@ fun MarkdownViewer(
     }
     LaunchedEffect(scroll) {
         snapshotFlow { scroll.isScrollInProgress }.collect { if (it) pinner.cancel() }
+    }
+
+    val movement = remember(opener, scroll, contentTopPx, followMarginPx, sections, viewState, reveal) {
+        GuardedLinkMovementMethod(
+            onLink = { url ->
+                val offset = textState.text?.footnoteOffset(url)
+                if (offset == null) {
+                    opener(url)
+                } else {
+                    followScope.launch {
+                        reveal(offset)
+                        val layout = textState.view?.layout ?: return@launch
+                        val line = layout.getLineForOffset(offset.coerceIn(0, layout.text.length))
+                        val target =
+                            (contentTopPx + layout.getLineTop(line) - followMarginPx).roundToInt().coerceIn(0, scroll.maxValue)
+                        scroll.animateScrollTo(target, spring(stiffness = Spring.StiffnessMediumLow))
+                    }
+                }
+            },
+            onHeadingTap = { heading ->
+                val section = sections.firstOrNull { it.heading == heading }
+                if (section != null) {
+                    val next = if (section.id in viewState.folded) viewState.folded - section.id else viewState.folded + section.id
+                    viewState.setFolded(next)
+                }
+            },
+            onHeadingPin = { offset -> pinner.capture(textState.view?.layout, offset) },
+        )
     }
 
     ZoomableScrollArea(geometry, { if (!ttsLocked) scroll.scrollBy(it) }, zoom, modifier) { scrollModifier ->
@@ -321,12 +390,12 @@ fun MarkdownViewer(
                             markwon.getPlugin(MarkdownStylePlugin::class.java)?.applyTheme(view, codeStyles, headingPalette)
                             // Only on a change: setting text kills a copy in progress; the view too, since
                             // `ScaledTypography` composes differently at 1x.
-                            if (textState.view !== view || textState.text !== highlighted) {
+                            if (textState.view !== view || textState.text !== display) {
                                 textState.view = view
-                                textState.text = highlighted
+                                textState.text = display
                                 // The display may be a collapsed copy with the same offsets; copy reads this.
                                 view.source = highlighted
-                                markwon.setParsedMarkdown(view, highlighted)
+                                markwon.setParsedMarkdown(view, display)
                                 view.refreshMarkdownSemantics()
                                 if (pinner.apply { textState.view?.layout }) pinVersion++
                             }
@@ -375,6 +444,41 @@ private class MarkdownTextState {
 
 private class MarkdownFollowMemo {
     var line = -1
+}
+
+private class FoldPalette(val chip: Int, val ink: Int)
+
+/** Drawn where the hidden lines were; the palette is read on each draw, so a theme change needs no re-set. */
+private class FoldChipSpan(
+    private val label: String,
+    private val palette: () -> FoldPalette,
+) : CollapsedSpan() {
+
+    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
+        (paint.measureText(label) + paint.textSize * 0.6f).roundToInt()
+
+    override fun draw(
+        canvas: Canvas,
+        text: CharSequence?,
+        start: Int,
+        end: Int,
+        x: Float,
+        top: Int,
+        y: Int,
+        bottom: Int,
+        paint: Paint,
+    ) {
+        val colors = palette()
+        val pad = paint.textSize * 0.3f
+        val width = paint.measureText(label) + pad * 2
+        val radius = paint.textSize * 0.2f
+        val previous = paint.color
+        paint.color = colors.chip
+        canvas.drawRoundRect(RectF(x, top.toFloat(), x + width, bottom.toFloat()), radius, radius, paint)
+        paint.color = colors.ink
+        canvas.drawText(label, x + pad, y - (paint.descent() + paint.ascent()) / 2f, paint)
+        paint.color = previous
+    }
 }
 
 // Moved in place, so a new word costs a repaint and not the re-setting of the whole document, which would also drop a selection in progress.
@@ -510,22 +614,24 @@ internal fun pairLatexRanges(
     }
 }
 
-/** Debounced: applying spans walks the whole document, which a fast typist would feel. */
+/** One debounce for highlighting and for the folds find opens, so the two never disagree. */
 @Composable
-private fun rememberHighlightedText(text: Spanned, query: String): Spanned {
-    // Seeded with the highlight, not the bare text: a new `text` (a table re-render) would otherwise blank
-    // the matches until the debounce fires.
-    var highlighted by remember(text) { mutableStateOf(if (query.isBlank()) text else text.withHighlight(query)) }
-    LaunchedEffect(text, query) {
+private fun rememberSettledQuery(query: String): String {
+    var settled by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
         if (query.isBlank()) {
-            highlighted = text
+            settled = query
             return@LaunchedEffect
         }
         kotlinx.coroutines.delay(HIGHLIGHT_DEBOUNCE_MS)
-        highlighted = text.withHighlight(query)
+        settled = query
     }
-    return highlighted
+    return settled
 }
+
+@Composable
+private fun rememberHighlightedText(text: Spanned, query: String): Spanned =
+    remember(text, query) { if (query.isBlank()) text else text.withHighlight(query) }
 
 private fun Spanned.withHighlight(query: String): Spanned {
     val result = SpannableString(this)
