@@ -274,8 +274,18 @@ fun MarkdownViewer(
     // new height a measure later, so the scroll follows and the bridge paints between.
     val anchor = remember(scroll) { ScrollZoomAnchor(scroll, horizontal = false) }
     ZoomAnchorEffect(zoom, anchor)
+    val pinner = remember(scroll, anchor, contentTopPx) { MarkdownScrollPinner(anchor, scroll, contentTopPx) }
+    var pinVersion by remember { mutableIntStateOf(0) }
     LaunchedEffect(zoom.lastCommit) {
         zoom.lastCommit?.let { anchor.settle(zoom) }
+    }
+    LaunchedEffect(pinVersion) {
+        if (pinVersion == 0) return@LaunchedEffect
+        withFrameNanos { }
+        anchor.settle(zoom)
+    }
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.isScrollInProgress }.collect { if (it) pinner.cancel() }
     }
 
     ZoomableScrollArea(geometry, { if (!ttsLocked) scroll.scrollBy(it) }, zoom, modifier) { scrollModifier ->
@@ -316,6 +326,7 @@ fun MarkdownViewer(
                                 textState.text = highlighted
                                 markwon.setParsedMarkdown(view, highlighted)
                                 view.refreshMarkdownSemantics()
+                                if (pinner.apply { textState.view?.layout }) pinVersion++
                             }
                             // Restores cached formulas after a re-set, and after find rebuilds the text.
                             val spanText = view.text as? Spannable
