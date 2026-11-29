@@ -23,6 +23,7 @@ import io.noties.markwon.image.data.DataUriSchemeHandler
 import io.noties.markwon.syntax.SyntaxHighlight
 import io.noties.markwon.utils.Dip
 import org.commonmark.node.AbstractVisitor
+import org.commonmark.node.FencedCodeBlock
 import org.commonmark.node.Heading
 import org.commonmark.node.Image
 import org.commonmark.node.Node
@@ -148,6 +149,9 @@ internal class MarkdownStylePlugin : AbstractMarkwonPlugin(), SyntaxHighlight {
         // Appended, so the tint is applied after Markwon's own heading spans; a child link is applied later still and keeps its colour.
         builder.appendFactory(Heading::class.java) { _, props ->
             HeadingTintSpan(CoreProps.HEADING_LEVEL.require(props), this)
+        }
+        builder.appendFactory(FencedCodeBlock::class.java) { _, props ->
+            if (isMermaid(CoreProps.CODE_BLOCK_INFO.get(props))) MermaidFenceSpan() else null
         }
     }
 

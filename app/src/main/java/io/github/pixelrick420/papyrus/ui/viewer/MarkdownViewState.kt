@@ -1,6 +1,7 @@
 package io.github.pixelrick420.papyrus.ui.viewer
 
 import androidx.compose.runtime.mutableStateOf
+import io.github.pixelrick420.papyrus.viewer.MermaidResult
 import kotlinx.coroutines.Dispatchers
 
 // TablePlugin shares one mutable TableVisitor between renders from the same Markwon instance.
@@ -34,5 +35,13 @@ class MarkdownViewState<T> {
 
     fun setFolded(ids: Set<Int>) {
         foldState.value = ids
+    }
+
+    private val mermaidState = mutableStateOf(emptyList<MermaidResult>())
+
+    val mermaidResults: List<MermaidResult> get() = mermaidState.value
+
+    fun setMermaidResults(results: List<MermaidResult>) {
+        mermaidState.value = results
     }
 }

@@ -111,7 +111,11 @@ import io.github.pixelrick420.papyrus.ui.viewer.countOccurrences
 import io.github.pixelrick420.papyrus.ui.viewer.findBlockHits
 import io.github.pixelrick420.papyrus.ui.viewer.findChunkHits
 import io.github.pixelrick420.papyrus.ui.viewer.findMatchRanges
+import io.github.pixelrick420.papyrus.ui.viewer.MarkdownRenderDispatcher
 import io.github.pixelrick420.papyrus.ui.viewer.MarkdownViewState
+import io.github.pixelrick420.papyrus.viewer.MermaidTextMeasurer
+import io.github.pixelrick420.papyrus.viewer.findMermaidFences
+import io.github.pixelrick420.papyrus.viewer.layoutMermaidFences
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import io.noties.markwon.Markwon
 import kotlinx.coroutines.CompletableDeferred
@@ -404,6 +408,8 @@ class ViewerViewModel(
 
     /** Cancelled per reload, so a quick encoding pick and a settings toggle leave the later one on screen. */
     private var reloadJob: Job? = null
+
+    private var mermaidJob: Job? = null
 
     private val pageSources = PageSourceHolder { uri -> PdfPageTextSource(app, uri.toUri()) }
 
@@ -913,6 +919,8 @@ class ViewerViewModel(
 
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
     private suspend fun loadContentSafely(doc: DocumentEntity): ViewerContent = try {
+        mermaidJob?.cancel()
+        mermaidJob = null
         withContext(Dispatchers.IO) { loadContent(doc) }
     } catch (e: CancellationException) {
         throw e
@@ -964,6 +972,20 @@ class ViewerViewModel(
         return doc.copy(format = DocumentFormat.CSV)
     }
 
+    private fun startMermaidLayout(content: ViewerContent.Markdown) {
+        val fences = findMermaidFences(content.text)
+        if (fences.isEmpty()) return
+        mermaidJob = viewModelScope.launch {
+            val results = withContext(MarkdownRenderDispatcher) {
+                layoutMermaidFences(fences, MermaidTextMeasurer()) {
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            content.viewState.setMermaidResults(results)
+        }
+    }
+
     private suspend fun loadContent(doc: DocumentEntity): ViewerContent {
         val uri = doc.uri.toUri()
         // Rows indexed before format sniffing may say UNKNOWN; a re-check beats a backfill.
@@ -990,7 +1012,7 @@ class ViewerViewModel(
                 val source = if (notice == null) footnoted else footnoted + "\n\n" + notice
                 // Markwon renders synchronously; RaTeX spans are created asynchronously by LatexSpanFactory.
                 val renderResult = MarkdownRenderer.create(app, source)
-                ViewerContent.Markdown(
+                val markdown = ViewerContent.Markdown(
                     markwon = renderResult.markwon,
                     source = source,
                     text = renderResult.markwon.toMarkdown(source),
@@ -998,6 +1020,8 @@ class ViewerViewModel(
                     latexFactory = renderResult.latexFactory,
                     truncationNotice = notice,
                 )
+                startMermaidLayout(markdown)
+                markdown
             }
             DocumentFormat.TEXT, DocumentFormat.CODE -> {
                 val settings = app.settings.current
