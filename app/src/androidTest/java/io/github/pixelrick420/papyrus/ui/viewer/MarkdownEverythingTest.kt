@@ -22,6 +22,7 @@ import io.github.pixelrick420.papyrus.viewer.layoutMermaidFences
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.spans.HeadingSpan
 import io.noties.markwon.core.spans.LinkSpan
+import io.noties.markwon.ext.tables.TableRowSpan
 import io.noties.markwon.image.AsyncDrawableSpan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,7 +50,8 @@ class MarkdownEverythingTest {
         assertEquals(1, fixture.results.count { it is MermaidResult.Skipped })
         assertEquals(2, fixture.original.spansOf<AsyncDrawableSpan>().size)
         assertTrue(links.any { link -> headings.any { it.contains(fixture.original.getSpanStart(link)) } })
-        assertTrue(fixture.original.toString().contains("cellFormula"))
+        assertTrue(fixture.original.spansOf<TableRowSpan>().isNotEmpty())
+        assertTrue(fixture.source.contains("\$\$cellFormula\$\$"))
 
         val matches = findMatchRanges(fixture.original, "NestedNeedle")
         listOf(
@@ -142,10 +144,18 @@ class MarkdownEverythingTest {
         val applied = display.spansOf<RecordingSpan>()
 
         assertEquals(spans.size, applied.size)
-        assertTrue(fixture.view.width > 0 && fixture.view.height > 0)
-        val bitmap = Bitmap.createBitmap(fixture.view.width, fixture.view.height, Bitmap.Config.ARGB_8888)
-        rule.runOnUiThread { fixture.view.draw(Canvas(bitmap)) }
-        spans.forEach { assertEquals(1, it.draws) }
+        rule.runOnUiThread {
+            val view = fixture.view
+            assertTrue(view.width > 0 && view.height > 0)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            spans.forEach { it.draws = 0 }
+            view.draw(Canvas(bitmap))
+            spans.forEach { span ->
+                val range = display.rangeOf(span)
+                assertTrue("range=$range has one metric run", display.hasOneMetricRun(range.first, range.last + 1))
+                assertEquals("range=$range drew ${span.draws} times", 1, span.draws)
+            }
+        }
     }
 
     private fun fixture(): Fixture {
