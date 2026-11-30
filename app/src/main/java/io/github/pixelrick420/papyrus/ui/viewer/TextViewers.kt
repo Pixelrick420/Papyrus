@@ -254,6 +254,7 @@ fun MarkdownViewer(
         }
     }
     var diagramWidthPx by remember { mutableIntStateOf(0) }
+    var openDiagramIndex by rememberSaveable(source) { mutableIntStateOf(-1) }
     val density = LocalDensity.current.density
     val foldPalette by rememberUpdatedState(
         FoldPalette(
@@ -262,6 +263,14 @@ fun MarkdownViewer(
         ),
     )
     val resources = LocalContext.current.resources
+    val cardSurface = MaterialTheme.colorScheme.surfaceVariant.toArgb()
+    val cardInk = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val cardPalette = remember(cardSurface, cardInk) { MermaidCardPalette(cardSurface, cardInk) }
+    val openDiagram = remember(openDiagramIndex, fences, appliedMermaid, viewState) {
+        val ready = appliedMermaid.getOrNull(openDiagramIndex) as? MermaidResult.Ready ?: return@remember null
+        val picture = safePicture(ready.scene, viewState::mermaidPicture) ?: return@remember null
+        MermaidViewerDiagram(fences[openDiagramIndex].source, picture)
+    }
     val labels = remember(shownFolded, sections, text, resources) {
         val result = mutableMapOf<Int, String>()
         for (section in sections) {
@@ -281,6 +290,8 @@ fun MarkdownViewer(
         density,
         scroll.viewportSize,
         viewState,
+        cardPalette,
+        resources,
     ) {
         sections.mermaidCollapsesFor(
             fences = fences,
@@ -291,6 +302,8 @@ fun MarkdownViewer(
             density = density,
             maxHeightPx = scroll.viewportSize * 2f,
             picture = viewState::mermaidPicture,
+            cardLabel = resources.getString(R.string.viewer_mermaid_card),
+            cardPalette = { cardPalette },
         )
     }
     val collapses = remember(shownFolded, sections, labels, diagrams) {
@@ -398,10 +411,13 @@ fun MarkdownViewer(
             },
             onHeadingTap = toggleFold,
             onHeadingPin = { offset -> pinner.capture(textState.view?.layout, offset) },
+            onDiagramTap = { index -> openDiagramIndex = index },
         )
     }
 
-    ZoomableScrollArea(geometry, { if (!ttsLocked) scroll.scrollBy(it) }, zoom, modifier) { scrollModifier ->
+    ZoomableScrollArea(geometry, { if (!ttsLocked) scroll.scrollBy(it) }, zoom, modifier, scrubPreview = { _ ->
+        openDiagram?.let { diagram -> MermaidViewer(diagram = diagram, onClose = { openDiagramIndex = -1 }) }
+    }) { scrollModifier ->
         ScaledTypography(zoom.committedScale) {
             SelectionContainer {
                 Column(

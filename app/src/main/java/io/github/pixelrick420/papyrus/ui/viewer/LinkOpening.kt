@@ -41,6 +41,7 @@ internal class GuardedLinkMovementMethod(
     private val onLink: (String) -> Unit,
     private val onHeadingTap: ((IntRange) -> Unit)? = null,
     private val onHeadingPin: ((Int) -> Unit)? = null,
+    private val onDiagramTap: ((Int) -> Unit)? = null,
 ) : LinkMovementMethod() {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -64,6 +65,15 @@ internal class GuardedLinkMovementMethod(
                     lastTap = 0L
                     onLink(link)
                     return true
+                }
+                if (onDiagramTap != null && isTap(widget, event) && widget.selectionStart == widget.selectionEnd) {
+                    val diagram = diagramUnder(widget, buffer, event.x, event.y)
+                    if (diagram != null) {
+                        cancelPending()
+                        lastTap = 0L
+                        onDiagramTap(diagram.fenceIndex)
+                        return true
+                    }
                 }
                 if (onHeadingTap != null && isTap(widget, event) && widget.selectionStart == widget.selectionEnd) {
                     val heading = headingUnder(widget, buffer, event.x, event.y)
@@ -114,6 +124,21 @@ internal class GuardedLinkMovementMethod(
             .map { buffer.getSpanStart(it) until buffer.getSpanEnd(it) }
             .firstOrNull { it.first <= offset && it.last >= offset }
     }
+
+    private fun diagramUnder(widget: TextView, buffer: Spannable, x: Float, y: Float): MermaidTapSpan? {
+        val layout = widget.layout ?: return null
+        val column = x.toInt() - widget.totalPaddingLeft + widget.scrollX
+        val row = y.toInt() - widget.totalPaddingTop + widget.scrollY
+        val line = layout.getLineForVertical(row)
+        if (column < layout.getLineLeft(line) || column > layout.getLineRight(line)) return null
+        val offset = layout.getOffsetForHorizontal(line, column.toFloat()).coerceIn(0, buffer.length)
+        return diagramAt(buffer, offset) ?: diagramAt(buffer, (offset - 1).coerceAtLeast(0))
+    }
+
+    private fun diagramAt(buffer: Spannable, offset: Int): MermaidTapSpan? =
+        buffer.getSpans(offset, offset, MermaidTapSpan::class.java).firstOrNull { span ->
+            offset in buffer.getSpanStart(span) until buffer.getSpanEnd(span)
+        }
 
     private fun linkUnder(widget: TextView, buffer: Spannable, x: Float, y: Float): String? {
         val layout = widget.layout ?: return null

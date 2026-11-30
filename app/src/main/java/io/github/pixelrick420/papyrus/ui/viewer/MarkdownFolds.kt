@@ -105,6 +105,8 @@ internal fun List<FoldSection>.mermaidCollapsesFor(
     density: Float,
     maxHeightPx: Float,
     picture: (LayoutScene) -> MermaidPicture?,
+    cardLabel: String = MERMAID_CARD_LABEL,
+    cardPalette: () -> MermaidCardPalette = { DEFAULT_MERMAID_CARD_PALETTE },
 ): List<Collapse> {
     if (fences.isEmpty() || results.isEmpty() || availableWidthPx <= 0f || density <= 0f || maxHeightPx <= 0f) {
         return emptyList()
@@ -120,17 +122,19 @@ internal fun List<FoldSection>.mermaidCollapsesFor(
         if (sceneWidthPx <= 0f || !scene.width.isFinite() || !scene.height.isFinite()) return@mapIndexedNotNull null
         val scale = min(1f, availableWidthPx / sceneWidthPx)
         val heightPx = scene.height.toFloat() * density * scale
-        if (scale < MIN_MERMAID_SCALE || heightPx <= 0f || heightPx > maxHeightPx) return@mapIndexedNotNull null
+        if (scale < MIN_MERMAID_SCALE || heightPx <= 0f || heightPx > maxHeightPx) {
+            return@mapIndexedNotNull Collapse(range, MermaidCardSpan(index, cardLabel, cardPalette))
+        }
 
         val rendered = safePicture(scene, picture) ?: return@mapIndexedNotNull null
         val width = floor(sceneWidthPx * scale).toInt().coerceAtLeast(1)
         val height = ceil(heightPx).toInt().coerceAtLeast(1)
-        Collapse(range, MermaidDiagramSpan(rendered, width.toFloat(), height.toFloat()))
+        Collapse(range, MermaidDiagramSpan(rendered, width.toFloat(), height.toFloat(), index))
     }
 }
 
 @Suppress("TooGenericExceptionCaught", "SwallowedException") // A hostile scene must leave the code block unchanged.
-private fun safePicture(
+internal fun safePicture(
     scene: LayoutScene,
     picture: (LayoutScene) -> MermaidPicture?,
 ): MermaidPicture? = try {
