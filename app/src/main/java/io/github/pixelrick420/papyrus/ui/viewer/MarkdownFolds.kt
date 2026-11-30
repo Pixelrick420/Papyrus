@@ -1,11 +1,19 @@
 package io.github.pixelrick420.papyrus.ui.viewer
 
 import android.text.Spanned
+import build.raft.mermaid.layout.LayoutScene
+import io.github.pixelrick420.papyrus.viewer.MermaidFence
+import io.github.pixelrick420.papyrus.viewer.MermaidPicture
+import io.github.pixelrick420.papyrus.viewer.MermaidResult
 import io.noties.markwon.core.spans.BlockQuoteSpan
 import io.noties.markwon.core.spans.BulletListItemSpan
 import io.noties.markwon.core.spans.HeadingSpan
 import io.noties.markwon.core.spans.OrderedListItemSpan
 import io.noties.markwon.ext.tasklist.TaskListSpan
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.min
 
 internal data class HeadingMark(val start: Int, val end: Int, val level: Int)
 
@@ -87,3 +95,54 @@ internal fun List<FoldSection>.collapsesFor(
     folded: Set<Int>,
     span: (FoldSection) -> CollapsedSpan,
 ): List<Collapse> = filter { it.id in folded }.map { Collapse(it.content, span(it)) }
+
+internal fun List<FoldSection>.mermaidCollapsesFor(
+    fences: List<MermaidFence>,
+    results: List<MermaidResult>,
+    folded: Set<Int>,
+    matches: Collection<IntRange>,
+    availableWidthPx: Float,
+    density: Float,
+    maxHeightPx: Float,
+    picture: (LayoutScene) -> MermaidPicture?,
+): List<Collapse> {
+    if (fences.isEmpty() || results.isEmpty() || availableWidthPx <= 0f || density <= 0f || maxHeightPx <= 0f) {
+        return emptyList()
+    }
+    val hidden = filter { it.id in folded }.map { it.content }
+    return fences.mapIndexedNotNull { index, fence ->
+        val scene = (results.getOrNull(index) as? MermaidResult.Ready)?.scene ?: return@mapIndexedNotNull null
+        val range = fence.start until fence.end
+        if (hidden.any { range.first >= it.first && range.last <= it.last }) return@mapIndexedNotNull null
+        if (matches.any { it.first <= range.last && it.last >= range.first }) return@mapIndexedNotNull null
+
+        val sceneWidthPx = scene.width.toFloat() * density
+        if (sceneWidthPx <= 0f || !scene.width.isFinite() || !scene.height.isFinite()) return@mapIndexedNotNull null
+        val scale = min(1f, availableWidthPx / sceneWidthPx)
+        val heightPx = scene.height.toFloat() * density * scale
+        if (scale < MIN_MERMAID_SCALE || heightPx <= 0f || heightPx > maxHeightPx) return@mapIndexedNotNull null
+
+        val rendered = safePicture(scene, picture) ?: return@mapIndexedNotNull null
+        val width = floor(sceneWidthPx * scale).toInt().coerceAtLeast(1)
+        val height = ceil(heightPx).toInt().coerceAtLeast(1)
+        Collapse(range, MermaidDiagramSpan(rendered, width.toFloat(), height.toFloat()))
+    }
+}
+
+@Suppress("TooGenericExceptionCaught", "SwallowedException") // A hostile scene must leave the code block unchanged.
+private fun safePicture(
+    scene: LayoutScene,
+    picture: (LayoutScene) -> MermaidPicture?,
+): MermaidPicture? = try {
+    picture(scene)
+} catch (cancellation: CancellationException) {
+    throw cancellation
+} catch (_: Exception) {
+    null
+} catch (_: StackOverflowError) {
+    null
+} catch (_: OutOfMemoryError) {
+    null
+}
+
+private const val MIN_MERMAID_SCALE = 0.5f

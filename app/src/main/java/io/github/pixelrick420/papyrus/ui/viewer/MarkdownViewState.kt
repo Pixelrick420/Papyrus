@@ -1,8 +1,12 @@
 package io.github.pixelrick420.papyrus.ui.viewer
 
 import androidx.compose.runtime.mutableStateOf
+import build.raft.mermaid.layout.LayoutScene
+import io.github.pixelrick420.papyrus.viewer.MermaidCanvas
+import io.github.pixelrick420.papyrus.viewer.MermaidPicture
 import io.github.pixelrick420.papyrus.viewer.MermaidResult
 import kotlinx.coroutines.Dispatchers
+import java.util.IdentityHashMap
 
 // TablePlugin shares one mutable TableVisitor between renders from the same Markwon instance.
 internal val MarkdownRenderDispatcher = Dispatchers.Default.limitedParallelism(1)
@@ -44,4 +48,10 @@ class MarkdownViewState<T> {
     fun setMermaidResults(results: List<MermaidResult>) {
         mermaidState.value = results
     }
+
+    private val pictures = IdentityHashMap<LayoutScene, MermaidPicture>()
+
+    // Recorded once; later widths and folds only change the scale and the display copy.
+    internal fun mermaidPicture(scene: LayoutScene): MermaidPicture = pictures[scene]
+        ?: MermaidCanvas.record(scene).also { pictures[scene] = it }
 }

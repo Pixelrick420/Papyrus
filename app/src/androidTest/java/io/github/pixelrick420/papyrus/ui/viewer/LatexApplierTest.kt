@@ -22,7 +22,14 @@ import org.junit.runner.RunWith
 class LatexApplierTest {
 
     private class FakeSpan(private val size: Int = 10) : ReplacementSpan() {
-        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = size
+        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+            fm?.let {
+                val extra = (size - 10) / 2
+                it.ascent -= extra
+                it.descent += extra
+            }
+            return size
+        }
 
         override fun draw(
             canvas: Canvas,
@@ -115,7 +122,7 @@ class LatexApplierTest {
         val text = SpannableString("hello world \$\$x\$\$")
         val range = LatexRange(12, 17, "x", false)
         text.setSpan(LatexPlaceholderSpan(range), 12, 17, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        view.setText(text)
+        view.setText(text, TextView.BufferType.SPANNABLE)
         Selection.setSelection(view.text as Spannable, 0, 5)
         val applier = LatexApplier(FakeSpan::class.java)
         applier.resolve(range, FakeSpan())
@@ -129,21 +136,28 @@ class LatexApplierTest {
     @Test
     fun applyingASpanReflowsTheLine() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val view = TextView(context)
-        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, 16f)
-        val text = SpannableString("\$\$x\$\$")
-        val range = LatexRange(0, 5, "x", false)
-        text.setSpan(LatexPlaceholderSpan(range), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        view.setText(text)
-        view.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val before = view.layout.getLineBottom(0) - view.layout.getLineTop(0)
         val applier = LatexApplier(FakeSpan::class.java)
-        applier.resolve(range, FakeSpan(80))
 
-        applier.apply(view.text as Spannable)
-        view.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        fun measured(applied: Boolean): Int {
+            val text = SpannableString("\$\$x\$\$")
+            val range = LatexRange(0, 5, "x", false)
+            text.setSpan(LatexPlaceholderSpan(range), 0, 5, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (applied) {
+                applier.resolve(range, FakeSpan(80))
+                applier.apply(text)
+            }
+            val view = TextView(context)
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, 16f)
+            view.setText(text, TextView.BufferType.SPANNABLE)
+            view.measure(
+                MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+            )
+            return view.layout.getLineBottom(0) - view.layout.getLineTop(0)
+        }
 
-        val after = view.layout.getLineBottom(0) - view.layout.getLineTop(0)
+        val before = measured(false)
+        val after = measured(true)
         assert(after > before) { "line height stayed at $before" }
     }
 }

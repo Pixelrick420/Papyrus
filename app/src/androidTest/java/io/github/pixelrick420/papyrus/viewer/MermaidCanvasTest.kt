@@ -142,7 +142,7 @@ class MermaidCanvasTest {
             "gantt\n  title Release plan\n  dateFormat YYYY-MM-DD\n  section Build\n  Parser :done, 2026-08-19, 2d",
             "pie showData title Pets\n  \"Dogs\" : 3\n  \"Cats\" : 1",
             "mindmap\n  root((Plan))\n    Discovery\n    Delivery",
-            "gitGraph\n  commit id: base\n  branch develop\n  commit id: feature\n  checkout main\n  merge develop",
+            "gitGraph\n  commit id: \"base\"\n  branch develop\n  commit id: \"feature\"\n  checkout main\n  merge develop",
             "timeline\n  title History\n  2024 : Launch\n  2025 : Scale",
         )
     }

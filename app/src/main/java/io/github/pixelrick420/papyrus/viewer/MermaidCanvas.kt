@@ -33,6 +33,13 @@ import kotlin.math.min
 
 internal data class MermaidPicture(val picture: Picture, val width: Float, val height: Float)
 
+internal fun mermaidTypefaceStyle(bold: Boolean, italic: Boolean): Int = when {
+    bold && italic -> Typeface.BOLD_ITALIC
+    bold -> Typeface.BOLD
+    italic -> Typeface.ITALIC
+    else -> Typeface.NORMAL
+}
+
 internal object MermaidCanvas {
     private const val MAX_RECORD_DIMENSION = 4096
 
@@ -211,8 +218,7 @@ internal object MermaidCanvas {
     private fun drawText(canvas: Canvas, command: DrawText, paint: Paint) {
         if (command.text.isEmpty() || command.style.fontSize <= 0.0) return
         val color = parseSceneColor(command.style.color.value) ?: return
-        val face = (if (command.style.fontWeight >= BOLD_WEIGHT) Typeface.BOLD else Typeface.NORMAL) or
-            (if (command.style.italic) Typeface.ITALIC else Typeface.NORMAL)
+        val face = mermaidTypefaceStyle(command.style.fontWeight >= BOLD_WEIGHT, command.style.italic)
         paint.apply {
             this.color = color
             textSize = command.style.fontSize.toFloat().coerceAtLeast(1f)

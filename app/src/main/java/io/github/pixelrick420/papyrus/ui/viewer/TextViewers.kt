@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -91,12 +92,14 @@ import io.github.pixelrick420.papyrus.viewer.CodeLanguage
 import io.github.pixelrick420.papyrus.viewer.LexStates
 import io.github.pixelrick420.papyrus.viewer.MARKDOWN_BASE_TEXT_SP
 import io.github.pixelrick420.papyrus.viewer.MarkdownFootnotes
+import io.github.pixelrick420.papyrus.viewer.MermaidResult
 import io.github.pixelrick420.papyrus.viewer.MarkdownStylePlugin
 import io.github.pixelrick420.papyrus.viewer.OfficeBlock
 import io.github.pixelrick420.papyrus.viewer.OfficeCell
 import io.github.pixelrick420.papyrus.viewer.SyntaxHighlighter
 import io.github.pixelrick420.papyrus.viewer.TEXT_LINES_PER_CHUNK
 import io.github.pixelrick420.papyrus.viewer.TextChunkView
+import io.github.pixelrick420.papyrus.viewer.findMermaidFences
 import io.github.pixelrick420.papyrus.viewer.loadOrNull
 import io.github.pixelrick420.papyrus.viewer.numberedLines
 import io.github.pixelrick420.papyrus.viewer.direction
@@ -107,6 +110,7 @@ import io.noties.markwon.core.spans.CodeSpan
 import io.noties.markwon.core.spans.LinkSpan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -237,6 +241,20 @@ fun MarkdownViewer(
     val shownFolded = remember(viewState.folded, matches, sections) {
         viewState.folded.openForFind(matches, sections)
     }
+    val fences = remember(text) { findMermaidFences(text) }
+    val results = viewState.mermaidResults
+    var appliedMermaid by remember(text) { mutableStateOf(emptyList<MermaidResult>()) }
+    LaunchedEffect(results, fences.size) {
+        if (results.isEmpty()) return@LaunchedEffect
+        if (results.size >= fences.size) {
+            appliedMermaid = results
+        } else {
+            delay(MERMAID_APPLY_DELAY_MS)
+            appliedMermaid = results
+        }
+    }
+    var diagramWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current.density
     val foldPalette by rememberUpdatedState(
         FoldPalette(
             chip = MaterialTheme.colorScheme.surfaceVariant.toArgb(),
@@ -254,8 +272,29 @@ fun MarkdownViewer(
         }
         result
     }
-    val collapses = remember(shownFolded, sections, labels) {
-        sections.collapsesFor(shownFolded) { section -> FoldChipSpan(labels.getValue(section.id)) { foldPalette } }
+    val diagrams = remember(
+        appliedMermaid,
+        fences,
+        shownFolded,
+        matches,
+        diagramWidthPx,
+        density,
+        scroll.viewportSize,
+        viewState,
+    ) {
+        sections.mermaidCollapsesFor(
+            fences = fences,
+            results = appliedMermaid,
+            folded = shownFolded,
+            matches = matches,
+            availableWidthPx = diagramWidthPx.toFloat(),
+            density = density,
+            maxHeightPx = scroll.viewportSize * 2f,
+            picture = viewState::mermaidPicture,
+        )
+    }
+    val collapses = remember(shownFolded, sections, labels, diagrams) {
+        sections.collapsesFor(shownFolded) { section -> FoldChipSpan(labels.getValue(section.id)) { foldPalette } } + diagrams
     }
     // Collapsing walks every span in the document, so it runs off the main thread. With no folds the
     // highlighted instance is already the display and needs no copy at all.
@@ -372,7 +411,7 @@ fun MarkdownViewer(
                         .padding(16.dp),
                 ) {
                     AndroidView(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { diagramWidthPx = it.width },
                         // Native TextView: outside the Compose type system, its size tracks that scale.
                         factory = { context ->
                             MarkdownTextView(context).apply {
@@ -400,6 +439,7 @@ fun MarkdownViewer(
                             // Only on a change: setting text kills a copy in progress; the view too, since
                             // `ScaledTypography` composes differently at 1x.
                             if (textState.view !== view || textState.text !== display) {
+                                pinner.captureIfIdle(view.layout)
                                 textState.view = view
                                 textState.text = display
                                 // The display may be a collapsed copy with the same offsets; copy reads this.
@@ -570,7 +610,7 @@ private class ArrivalSpans {
 
 internal class LatexPlaceholderSpan(val range: LatexRange)
 
-private fun Spanned.withLatexPlaceholders(latexFactory: LatexSpanFactory?): SpannableStringBuilder {
+internal fun Spanned.withLatexPlaceholders(latexFactory: LatexSpanFactory?): SpannableStringBuilder {
     val builder = SpannableStringBuilder(this)
     val factoryRanges = latexFactory?.ranges.orEmpty()
     if (factoryRanges.isNotEmpty()) {
@@ -1338,6 +1378,7 @@ private fun rowOfOccurrence(rows: List<List<OfficeCell>>, occurrence: Int, query
 private val TEXT_SHOW_VELOCITY = 1600.dp
 private val PAGE_BREAK_SPACING = 24.dp
 private const val HIGHLIGHT_DEBOUNCE_MS = 150L
+private const val MERMAID_APPLY_DELAY_MS = 300L
 
 private const val LATEX_APPLY_BATCH = 8
 private val MARKDOWN_BASE_SP = MARKDOWN_BASE_TEXT_SP.sp

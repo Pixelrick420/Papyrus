@@ -86,6 +86,11 @@ internal class MarkdownScrollPinner(
         requested = ScrollPin(at, (contentTopPx + layout.getLineTop(line) - scroll.value).roundToInt())
     }
 
+    /** A redraw holds the reader's line unless a tap already named one. */
+    fun captureIfIdle(layout: Layout?) {
+        if (requested == null) capture(layout)
+    }
+
     /** Returns true when a pin was pending, so the caller knows to settle. */
     fun apply(layout: () -> Layout?): Boolean {
         val pin = requested ?: return false

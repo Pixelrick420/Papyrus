@@ -976,13 +976,16 @@ class ViewerViewModel(
         val fences = findMermaidFences(content.text)
         if (fences.isEmpty()) return
         mermaidJob = viewModelScope.launch {
-            val results = withContext(MarkdownRenderDispatcher) {
-                layoutMermaidFences(fences, MermaidTextMeasurer()) {
-                    currentCoroutineContext().ensureActive()
-                }
+            val ctx = currentCoroutineContext()
+            withContext(MarkdownRenderDispatcher) {
+                layoutMermaidFences(
+                    fences,
+                    MermaidTextMeasurer(),
+                    onProgress = { partial -> content.viewState.setMermaidResults(partial) },
+                    ensureActive = { ctx.ensureActive() },
+                )
             }
-            currentCoroutineContext().ensureActive()
-            content.viewState.setMermaidResults(results)
+            ctx.ensureActive()
         }
     }
 

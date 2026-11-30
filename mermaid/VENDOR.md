@@ -47,5 +47,13 @@ Release APKs before this module, from `assembleRelease` on the commit before chu
 | universal | 15,557,321 |
 
 After vendoring, before any renderer uses the engine, all three unsigned release APKs
-grew by 932 bytes. R8 strips the unused engine at this stage; measure again after
-chunk 07 wires it into the Markdown renderer.
+grew by 932 bytes. R8 strips the unused engine at this stage.
+
+After chunk 07 wires the engine into the Markdown renderer, the unsigned release APKs
+measured with `assembleRelease` are:
+
+| APK | Bytes | Change from baseline |
+|---|---:|---:|
+| arm64-v8a | 10,090,447 | +508,836 |
+| armeabi-v7a | 9,216,999 | +508,836 |
+| universal | 16,066,157 | +508,836 |

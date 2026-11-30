@@ -2,7 +2,7 @@ package io.github.pixelrick420.papyrus.viewer
 
 import android.text.Spanned
 import android.text.style.CharacterStyle
-import android.text.style.TextPaint
+import android.text.TextPaint
 import build.raft.mermaid.core.ClassDiagram
 import build.raft.mermaid.core.EntityRelationshipDiagram
 import build.raft.mermaid.core.FlowchartDiagram
@@ -60,14 +60,20 @@ internal fun layoutMermaidFences(
     measurer: TextMeasurer,
     parse: (String) -> MermaidParseResult = { MermaidParser.parse(it) },
     layout: DiagramLayout = SimpleMermaidLayout,
+    onProgress: (List<MermaidResult>) -> Unit = {},
     ensureActive: () -> Unit = {},
-): List<MermaidResult> = fences.mapIndexed { index, fence ->
-    ensureActive()
-    when {
-        index >= MERMAID_MAX_DIAGRAMS -> MermaidResult.Skipped("diagram limit")
-        fence.source.length > MERMAID_MAX_SOURCE_CHARS -> MermaidResult.Skipped("source limit")
-        else -> layoutMermaidFence(fence.source, measurer, parse, layout)
+): List<MermaidResult> {
+    val results = ArrayList<MermaidResult>(fences.size)
+    fences.forEachIndexed { index, fence ->
+        ensureActive()
+        results += when {
+            index >= MERMAID_MAX_DIAGRAMS -> MermaidResult.Skipped("diagram limit")
+            fence.source.length > MERMAID_MAX_SOURCE_CHARS -> MermaidResult.Skipped("source limit")
+            else -> layoutMermaidFence(fence.source, measurer, parse, layout)
+        }
+        onProgress(results.toList())
     }
+    return results
 }
 
 @Suppress("TooGenericExceptionCaught", "SwallowedException") // A hostile fence must leave the code block unchanged.

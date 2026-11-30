@@ -12,8 +12,9 @@ internal class MermaidTextMeasurer : TextMeasurer {
 
     override fun measure(text: String, style: TextStyle): SceneSize {
         paint.textSize = style.fontSize.toFloat().coerceIn(MIN_FONT_PX, MAX_FONT_PX)
-        val face = if (style.fontWeight >= BOLD_WEIGHT) Typeface.BOLD else Typeface.NORMAL
-        paint.typeface = Typeface.defaultFromStyle(face or if (style.italic) Typeface.ITALIC else Typeface.NORMAL)
+        paint.typeface = Typeface.defaultFromStyle(
+            mermaidTypefaceStyle(style.fontWeight >= BOLD_WEIGHT, style.italic),
+        )
         return SceneSize(paint.measureText(text).toDouble(), style.fontSize * HEIGHT_RATIO)
     }
 
