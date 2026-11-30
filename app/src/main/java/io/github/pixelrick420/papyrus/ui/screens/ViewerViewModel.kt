@@ -800,12 +800,7 @@ class ViewerViewModel(
             // Counting the units reads every chunk, which for a large file is not for the main thread.
             val diagrams = (content as? ViewerContent.Markdown)?.let { mermaidJob }
             val units = withContext(Dispatchers.IO) {
-                try {
-                    diagrams?.join()
-                } catch (_: CancellationException) {
-                    // A cancelled layout leaves only the diagrams it finished before cancellation.
-                    ensureActive()
-                }
+                diagrams?.join()
                 when (content) {
                     is ViewerContent.PlainText -> TtsDocumentSource.unitsFromChunks(content.chunks) { ensureActive() }
                     is ViewerContent.Markdown -> TtsDocumentSource.unitsFromMarkdown(
