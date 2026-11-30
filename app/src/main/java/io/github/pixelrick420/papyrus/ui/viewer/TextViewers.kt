@@ -94,6 +94,7 @@ import io.github.pixelrick420.papyrus.viewer.MARKDOWN_BASE_TEXT_SP
 import io.github.pixelrick420.papyrus.viewer.MarkdownFootnotes
 import io.github.pixelrick420.papyrus.viewer.MermaidResult
 import io.github.pixelrick420.papyrus.viewer.MarkdownStylePlugin
+import io.github.pixelrick420.papyrus.viewer.accessibilityLabel
 import io.github.pixelrick420.papyrus.viewer.OfficeBlock
 import io.github.pixelrick420.papyrus.viewer.OfficeCell
 import io.github.pixelrick420.papyrus.viewer.SyntaxHighlighter
@@ -266,11 +267,6 @@ fun MarkdownViewer(
     val cardSurface = MaterialTheme.colorScheme.surfaceVariant.toArgb()
     val cardInk = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val cardPalette = remember(cardSurface, cardInk) { MermaidCardPalette(cardSurface, cardInk) }
-    val openDiagram = remember(openDiagramIndex, fences, appliedMermaid, viewState) {
-        val ready = appliedMermaid.getOrNull(openDiagramIndex) as? MermaidResult.Ready ?: return@remember null
-        val picture = safePicture(ready.scene, viewState::mermaidPicture) ?: return@remember null
-        MermaidViewerDiagram(fences[openDiagramIndex].source, picture)
-    }
     val labels = remember(shownFolded, sections, text, resources) {
         val result = mutableMapOf<Int, String>()
         for (section in sections) {
@@ -308,6 +304,22 @@ fun MarkdownViewer(
     }
     val collapses = remember(shownFolded, sections, labels, diagrams) {
         sections.collapsesFor(shownFolded) { section -> FoldChipSpan(labels.getValue(section.id)) { foldPalette } } + diagrams
+    }
+    val diagramSemantics = remember(diagrams, appliedMermaid, resources) {
+        val fallback = resources.getString(R.string.viewer_mermaid_title)
+        diagrams.mapNotNull { collapse ->
+            val span = collapse.span as? MermaidTapSpan ?: return@mapNotNull null
+            val scene = (appliedMermaid.getOrNull(span.fenceIndex) as? MermaidResult.Ready)?.scene
+                ?: return@mapNotNull null
+            DiagramSemantic(collapse.range, span.fenceIndex, scene.accessibilityLabel(fallback))
+        }
+    }
+    val diagramSemanticsState = rememberUpdatedState(diagramSemantics)
+    val openDiagram = remember(openDiagramIndex, fences, appliedMermaid, viewState, diagramSemantics) {
+        val ready = appliedMermaid.getOrNull(openDiagramIndex) as? MermaidResult.Ready ?: return@remember null
+        val picture = safePicture(ready.scene, viewState::mermaidPicture) ?: return@remember null
+        val label = diagramSemantics.firstOrNull { it.fenceIndex == openDiagramIndex }?.label
+        MermaidViewerDiagram(fences[openDiagramIndex].source, picture, label)
     }
     // Collapsing walks every span in the document, so it runs off the main thread. With no folds the
     // highlighted instance is already the display and needs no copy at all.
@@ -440,6 +452,8 @@ fun MarkdownViewer(
                                     sections = { sectionsState.value },
                                     folded = { foldedState.value },
                                     onFold = toggleFold,
+                                    diagrams = { diagramSemanticsState.value },
+                                    onDiagram = { index -> openDiagramIndex = index },
                                 )
                             }
                         },

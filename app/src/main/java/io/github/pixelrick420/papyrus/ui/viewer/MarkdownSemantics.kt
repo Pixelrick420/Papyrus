@@ -12,13 +12,19 @@ import io.github.pixelrick420.papyrus.R
 import io.noties.markwon.core.spans.HeadingSpan
 import io.noties.markwon.image.AsyncDrawableSpan
 
+internal data class DiagramSemantic(val range: IntRange, val fenceIndex: Int, val label: String)
+
 // Markdown is one TextView, so TalkBack cannot see its heading and image spans: each heading gets a virtual child marked as a heading, and each image with alt text one that reads it.
 internal fun TextView.exposeMarkdownSemantics(
     sections: () -> List<FoldSection> = { emptyList() },
     folded: () -> Set<Int> = { emptySet() },
     onFold: (IntRange) -> Unit = {},
+    diagrams: () -> List<DiagramSemantic> = { emptyList() },
+    onDiagram: (Int) -> Unit = {},
 ): ExploreByTouchHelper =
-    MarkdownSemantics(this, sections, folded, onFold).also { ViewCompat.setAccessibilityDelegate(this, it) }
+    MarkdownSemantics(this, sections, folded, onFold, diagrams, onDiagram).also {
+        ViewCompat.setAccessibilityDelegate(this, it)
+    }
 
 internal fun TextView.refreshMarkdownSemantics() {
     (ViewCompat.getAccessibilityDelegate(this) as? ExploreByTouchHelper)?.invalidateRoot()
@@ -32,9 +38,19 @@ private class MarkdownSemantics(
     private val sections: () -> List<FoldSection>,
     private val folded: () -> Set<Int>,
     private val onFold: (IntRange) -> Unit,
+    private val diagrams: () -> List<DiagramSemantic>,
+    private val onDiagram: (Int) -> Unit,
 ) : ExploreByTouchHelper(host) {
 
-    private class Item(val range: IntRange, val label: String, val isImage: Boolean, val fold: FoldSection?)
+    private enum class Kind { HEADING, IMAGE, DIAGRAM }
+
+    private class Item(
+        val range: IntRange,
+        val label: String,
+        val kind: Kind,
+        val fold: FoldSection?,
+        val diagramIndex: Int?,
+    )
 
     private fun items(): List<Item> {
         val text = host.text as? Spanned ?: return emptyList()
@@ -46,8 +62,9 @@ private class MarkdownSemantics(
                 Item(
                     range,
                     text.subSequence(range.first, range.last + 1).toString().trim(),
-                    isImage = false,
+                    Kind.HEADING,
                     foldables.firstOrNull { it.heading == range },
+                    null,
                 )
             }
         // Markwon renders an image over its alt text, which stays in the text under the span.
@@ -55,9 +72,12 @@ private class MarkdownSemantics(
             val range = text.getSpanStart(span) until text.getSpanEnd(span)
             if (range.isEmpty()) return@mapNotNull null
             val alt = text.subSequence(range.first, range.last + 1).toString().replace(OBJECT_REPLACEMENT, "").trim()
-            if (alt.isEmpty()) null else Item(range, alt, isImage = true, fold = null)
+            if (alt.isEmpty()) null else Item(range, alt, Kind.IMAGE, null, null)
         }
-        return (headings + images).sortedBy { it.range.first }
+        val shownDiagrams = diagrams()
+            .filter { !it.range.isEmpty() }
+            .map { Item(it.range, it.label, Kind.DIAGRAM, null, it.fenceIndex) }
+        return (headings + images + shownDiagrams).sortedBy { it.range.first }
     }
 
     private fun bounds(range: IntRange): Rect? {
@@ -102,30 +122,39 @@ private class MarkdownSemantics(
             setBoundsInScreenFromBoundsInParent(node, Rect(0, 0, 1, 1))
             return
         }
-        if (item.isImage) {
-            // An image is described rather than read: TalkBack announces it as an image with this text.
-            node.className = ImageView::class.java.name
-            node.contentDescription = item.label
-        } else {
-            node.text = item.label
-            node.isHeading = true
-            val fold = item.fold
-            if (fold != null) {
-                val collapsed = fold.id in folded()
+        when (item.kind) {
+            Kind.DIAGRAM -> {
+                node.className = ImageView::class.java.name
+                node.contentDescription = item.label
                 node.isClickable = true
                 node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
-                node.addAction(
-                    if (collapsed) AccessibilityNodeInfoCompat.ACTION_EXPAND else AccessibilityNodeInfoCompat.ACTION_COLLAPSE,
-                )
-                val state = host.context.getString(
-                    if (collapsed) R.string.viewer_fold_collapsed else R.string.viewer_fold_expanded,
-                )
-                val hidden = fold.hiddenLines(host.text ?: "")
-                node.stateDescription = if (collapsed) {
-                    val count = host.resources.getQuantityString(R.plurals.viewer_lines_hidden, hidden, hidden)
-                    "$state, $count"
-                } else {
-                    state
+            }
+            Kind.IMAGE -> {
+                // An image is described rather than read: TalkBack announces it as an image with this text.
+                node.className = ImageView::class.java.name
+                node.contentDescription = item.label
+            }
+            Kind.HEADING -> {
+                node.text = item.label
+                node.isHeading = true
+                val fold = item.fold
+                if (fold != null) {
+                    val collapsed = fold.id in folded()
+                    node.isClickable = true
+                    node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+                    node.addAction(
+                        if (collapsed) AccessibilityNodeInfoCompat.ACTION_EXPAND else AccessibilityNodeInfoCompat.ACTION_COLLAPSE,
+                    )
+                    val state = host.context.getString(
+                        if (collapsed) R.string.viewer_fold_collapsed else R.string.viewer_fold_expanded,
+                    )
+                    val hidden = fold.hiddenLines(host.text ?: "")
+                    node.stateDescription = if (collapsed) {
+                        val count = host.resources.getQuantityString(R.plurals.viewer_lines_hidden, hidden, hidden)
+                        "$state, $count"
+                    } else {
+                        state
+                    }
                 }
             }
         }
@@ -133,11 +162,19 @@ private class MarkdownSemantics(
     }
 
     override fun onPerformActionForVirtualView(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
-        val fold = items().getOrNull(virtualViewId)?.fold ?: return false
+        val item = items().getOrNull(virtualViewId) ?: return false
+        val fold = item.fold
         when (action) {
-            AccessibilityNodeInfoCompat.ACTION_CLICK -> Unit
-            AccessibilityNodeInfoCompat.ACTION_EXPAND -> if (fold.id !in folded()) return false
-            AccessibilityNodeInfoCompat.ACTION_COLLAPSE -> if (fold.id in folded()) return false
+            AccessibilityNodeInfoCompat.ACTION_CLICK -> {
+                if (item.diagramIndex != null) {
+                    onDiagram(item.diagramIndex)
+                    invalidateVirtualView(virtualViewId)
+                    return true
+                }
+                if (fold == null) return false
+            }
+            AccessibilityNodeInfoCompat.ACTION_EXPAND -> if (fold == null || fold.id !in folded()) return false
+            AccessibilityNodeInfoCompat.ACTION_COLLAPSE -> if (fold == null || fold.id in folded()) return false
             else -> return false
         }
         onFold(fold.heading)

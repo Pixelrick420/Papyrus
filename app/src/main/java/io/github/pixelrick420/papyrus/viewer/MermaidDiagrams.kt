@@ -18,6 +18,7 @@ import build.raft.mermaid.core.StateDiagram
 import build.raft.mermaid.core.SwimlaneDiagram
 import build.raft.mermaid.core.TimelineDiagram
 import build.raft.mermaid.layout.DiagramLayout
+import build.raft.mermaid.layout.DrawText
 import build.raft.mermaid.layout.LayoutConfig
 import build.raft.mermaid.layout.LayoutScene
 import build.raft.mermaid.layout.TextMeasurer
@@ -131,4 +132,21 @@ private fun checkScene(scene: LayoutScene): MermaidResult = when {
     scene.width.isFinite() && scene.width > 0.0 && scene.height.isFinite() && scene.height > 0.0 ->
         MermaidResult.Ready(scene)
     else -> MermaidResult.Skipped("scene size")
+}
+
+internal fun LayoutScene.accessibilityLabel(fallback: String, limit: Int = 240): String {
+    val explicit = listOfNotNull(accessibilityTitle, accessibilityDescription)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString(". ")
+    val labels = commands.filterIsInstance<DrawText>().map { it.text.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .take(12)
+    val summary = when {
+        explicit.isNotEmpty() -> explicit
+        labels.isEmpty() -> fallback
+        else -> "$fallback: ${labels.joinToString(", ")}"
+    }
+    return if (summary.length <= limit) summary else "${summary.take(limit - 1).trimEnd()}…"
 }
