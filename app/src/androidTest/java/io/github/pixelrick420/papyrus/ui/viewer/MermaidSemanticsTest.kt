@@ -156,7 +156,7 @@ class MermaidSemanticsTest {
                     val original = result.markwon.toMarkdown(source)
                     val fences = findMermaidFences(original)
                     val applied = layoutMermaidFences(fences, MermaidTextMeasurer())
-                    val sections = foldSections(source, original.headingMarks())
+                    val sections = foldSections(original, original.headingMarks())
                     val shown = folded.openForFind(emptyList(), sections)
                     val state = MarkdownViewState<Spanned>()
                     val metrics = context.resources.displayMetrics
