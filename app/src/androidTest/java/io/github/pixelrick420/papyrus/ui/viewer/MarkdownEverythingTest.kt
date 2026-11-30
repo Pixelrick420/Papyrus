@@ -166,12 +166,13 @@ class MarkdownEverythingTest {
         var density = 1f
         var maxHeight = 0f
 
+        val raw = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("markdown/everything.md").bufferedReader().use { it.readText() }
+        source = MarkdownFootnotes.transform(raw, "Footnotes")
         rule.setContent {
             AndroidView(
                 modifier = Modifier.width(FIXTURE_WIDTH_DP.dp),
                 factory = { context ->
-                    val raw = context.assets.open("markdown/everything.md").bufferedReader().use { it.readText() }
-                    source = MarkdownFootnotes.transform(raw, "Footnotes")
                     val result = MarkdownRenderer.create(context, source)
                     markwon = result.markwon
                     original = markwon.toMarkdown(source)
