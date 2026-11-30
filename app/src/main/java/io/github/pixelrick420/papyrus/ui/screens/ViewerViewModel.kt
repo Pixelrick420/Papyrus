@@ -113,6 +113,7 @@ import io.github.pixelrick420.papyrus.ui.viewer.findChunkHits
 import io.github.pixelrick420.papyrus.ui.viewer.findMatchRanges
 import io.github.pixelrick420.papyrus.ui.viewer.MarkdownRenderDispatcher
 import io.github.pixelrick420.papyrus.ui.viewer.MarkdownViewState
+import io.github.pixelrick420.papyrus.viewer.MermaidResult
 import io.github.pixelrick420.papyrus.viewer.MermaidTextMeasurer
 import io.github.pixelrick420.papyrus.viewer.findMermaidFences
 import io.github.pixelrick420.papyrus.viewer.layoutMermaidFences
@@ -797,10 +798,20 @@ class ViewerViewModel(
                 return@launch
             }
             // Counting the units reads every chunk, which for a large file is not for the main thread.
+            val diagrams = (content as? ViewerContent.Markdown)?.let { mermaidJob }
             val units = withContext(Dispatchers.IO) {
+                try {
+                    diagrams?.join()
+                } catch (_: CancellationException) {
+                    // A cancelled layout leaves only the diagrams it finished before cancellation.
+                    ensureActive()
+                }
                 when (content) {
                     is ViewerContent.PlainText -> TtsDocumentSource.unitsFromChunks(content.chunks) { ensureActive() }
-                    is ViewerContent.Markdown -> TtsDocumentSource.unitsFromMarkdown(content.text.toString())
+                    is ViewerContent.Markdown -> TtsDocumentSource.unitsFromMarkdown(
+                        content.text.toString(),
+                        skip = readyDiagramRanges(content),
+                    )
                     is ViewerContent.Office -> TtsDocumentSource.units(document.format, officeBlocks = content.blocks)
                     is ViewerContent.Slides -> TtsDocumentSource.unitsFromSlides(
                         content.slideTexts.mapIndexed { index, text -> if (index in content.hidden) "" else text }
@@ -970,6 +981,14 @@ class ViewerViewModel(
         if (doc.format != DocumentFormat.CODE || DocumentFormat.detect(doc.title, null) != DocumentFormat.CSV) return doc
         repository.updateFormat(doc.id, DocumentFormat.CSV)
         return doc.copy(format = DocumentFormat.CSV)
+    }
+
+    private fun readyDiagramRanges(content: ViewerContent.Markdown): List<IntRange> {
+        val fences = findMermaidFences(content.text)
+        val results = content.viewState.mermaidResults
+        return fences.indices.mapNotNull { index ->
+            if (results.getOrNull(index) is MermaidResult.Ready) fences[index].start until fences[index].end else null
+        }
     }
 
     private fun startMermaidLayout(content: ViewerContent.Markdown) {

@@ -73,6 +73,70 @@ class TtsDocumentSourceTest {
     }
 
     @Test
+    fun `a ready fence with blank lines is skipped as several paragraphs`() {
+        val text = """
+            Intro
+
+            ```mermaid
+            graph TD
+              A --> B
+
+              B --> C
+            ```
+
+            After
+        """.trimIndent()
+        val start = text.indexOf("```mermaid")
+        val end = text.indexOf("```", start + 3) + 3
+
+        val units = TtsDocumentSource.unitsFromMarkdown(text, listOf(start until end))
+
+        assertEquals(listOf("Intro", "After"), units.map { it.text })
+        assertEquals(listOf(0, text.indexOf("After")), units.map { it.anchor })
+    }
+
+    @Test
+    fun `text around a skipped fence keeps its own offsets`() {
+        val text = "Before text\n\n```mermaid\ngraph TD\n  A --> B\n```\n\nLater text"
+        val start = text.indexOf("```mermaid")
+        val end = text.indexOf("```", start + 3) + 3
+
+        val units = TtsDocumentSource.unitsFromMarkdown(text, listOf(start until end))
+
+        assertEquals(listOf("Before text", "Later text"), units.map { it.text })
+        assertEquals(listOf(0, text.indexOf("Later")), units.map { it.start })
+    }
+
+    @Test
+    fun `a failed fence stays in the speech units`() {
+        val text = "```mermaid\ngraph TD\n  A --> B\n```"
+
+        val unit = TtsDocumentSource.unitsFromMarkdown(text).single()
+
+        assertTrue(unit.text.contains("graph TD"))
+        assertTrue(unit.text.contains("A --> B"))
+    }
+
+    @Test
+    fun `a merged list keeps the text outside the fence`() {
+        val text = """
+            - Intro
+              ```mermaid
+              graph TD
+                A --> B
+              ```
+            - After
+        """.trimIndent()
+        val start = text.indexOf("```mermaid")
+        val end = text.indexOf("```", start + 3) + 3
+
+        val units = TtsDocumentSource.unitsFromMarkdown(text, listOf(start until end))
+
+        assertEquals(listOf("- Intro", "- After"), units.map { it.text })
+        assertEquals(listOf(text.indexOf("- Intro"), text.indexOf("- After")), units.map { it.start })
+    }
+
+    @Test
     fun `pdf pages anchor each unit to its page index`() {
         val pages = listOf("page zero\n\nsecond para", "", "page two")
         val units = TtsDocumentSource.unitsFromPdfPages(pages)

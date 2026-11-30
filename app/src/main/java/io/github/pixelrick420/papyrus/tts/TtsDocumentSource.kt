@@ -52,8 +52,14 @@ object TtsDocumentSource {
     fun unitsFromChunks(chunks: List<String>, ensureActive: () -> Unit = {}): List<TtsUnit> =
         ChunkTtsUnits.of(chunks, ensureActive)
 
-    fun unitsFromMarkdown(text: String): List<TtsUnit> =
-        paragraphs(text).map { TtsUnit(it.text, it.start, it.start) }
+    fun unitsFromMarkdown(
+        text: String,
+        skip: List<IntRange> = emptyList(),
+    ): List<TtsUnit> =
+        paragraphs(text)
+            .flatMap { if (skip.isEmpty()) listOf(it) else splitAroundSkips(text, it, skip) }
+            .filterNot { paragraph -> skip.any { it.first <= paragraph.start && paragraph.end <= it.last + 1 } }
+            .map { TtsUnit(it.text, it.start, it.start) }
 
     fun unitsFromOffice(blocks: List<OfficeBlock>): List<TtsUnit> {
         val units = ArrayList<TtsUnit>()
@@ -99,6 +105,29 @@ object TtsDocumentSource {
             units.indexOfFirst { it.anchor >= location.unit }
                 .let { if (it == -1) units.lastIndex else it }
         }
+    }
+
+    // A quote or list can merge a fence with the text around it; cutting at the fence edges keeps that text.
+    private fun splitAroundSkips(
+        text: String,
+        paragraph: TtsParagraph,
+        skip: List<IntRange>,
+    ): List<TtsParagraph> {
+        val cuts = skip.flatMap { listOf(it.first, it.last + 1) }
+            .filter { it > paragraph.start && it < paragraph.end }
+            .distinct()
+            .sorted()
+        if (cuts.isEmpty()) return listOf(paragraph)
+        val result = ArrayList<TtsParagraph>()
+        var from = paragraph.start
+        fun addUntil(to: Int) {
+            if (from >= to) return
+            paragraphs(text.substring(from, to)).forEach { result += TtsParagraph(it.start + from, it.end + from, it.text) }
+            from = to
+        }
+        cuts.forEach(::addUntil)
+        addUntil(paragraph.end)
+        return result
     }
 
     // CRLF and a lone CR each end a line; a paragraph's own line breaks collapse to a space so the engine does not pause mid-sentence.
