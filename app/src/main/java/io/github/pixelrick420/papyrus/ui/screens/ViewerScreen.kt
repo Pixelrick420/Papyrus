@@ -14,7 +14,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,7 +66,6 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -525,19 +523,7 @@ fun ViewerScreen(
             ) {
                 CompositionLocalProvider(LocalLinkOpener provides followLink, LocalBookLinkOpener provides followBookLink) {
                     when (val content = state.content) {
-                        ViewerContent.Loading -> {
-                            val thumbnail = state.loadingThumbnail
-                            if (thumbnail != null) {
-                                Image(
-                                    bitmap = thumbnail,
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit,
-                                )
-                            } else {
-                                CircularProgressIndicator(Modifier.align(Alignment.Center))
-                            }
-                        }
+                        ViewerContent.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                         is ViewerContent.Pdf -> {
                             val aspectRatios by content.aspectRatios.collectAsStateWithLifecycle()
                             PdfViewer(

@@ -13,8 +13,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import io.github.pixelrick420.papyrus.MainApplication
 import io.github.pixelrick420.papyrus.R
 import io.github.pixelrick420.papyrus.data.AppSettings
@@ -37,7 +35,6 @@ import io.github.pixelrick420.papyrus.data.LocationKind
 import io.github.pixelrick420.papyrus.data.RestoreRequest
 import io.github.pixelrick420.papyrus.data.SafAccess
 import io.github.pixelrick420.papyrus.data.TextIndexState
-import io.github.pixelrick420.papyrus.data.ThumbnailResult
 import io.github.pixelrick420.papyrus.data.shareIntent
 import io.github.pixelrick420.papyrus.data.openRequired
 import io.github.pixelrick420.papyrus.tts.PdfTtsUnits
@@ -278,7 +275,6 @@ private fun List<Int>.firstIndexOf(value: Int): Int {
 data class ViewerUiState(
     val document: DocumentEntity? = null,
     val content: ViewerContent = ViewerContent.Loading,
-    val loadingThumbnail: ImageBitmap? = null,
     val find: FindState = FindState(),
     val arrival: ArrivalHighlight? = null,
     /** Raised instead of an error, so the content on screen survives the lost grant. */
@@ -517,8 +513,6 @@ class ViewerViewModel(
             replaceContent(
                 ViewerUiState(
                     document = doc,
-                    loadingThumbnail = (app.thumbnailLoader.cachedResult(doc) as? ThumbnailResult.Image)
-                        ?.bitmap?.asImageBitmap(),
                     canSaveToLibrary = if (isCrashReport) false else doc.id < 0,
                     encodingOverride = encodingName,
                     restore = restore,
@@ -527,7 +521,7 @@ class ViewerViewModel(
             )
             repository.markOpened(doc.id)
             val content = loadContentSafely(doc)
-            _state.update { it.copy(content = content, loadingThumbnail = null) }
+            _state.update { it.copy(content = content) }
             if (content is ViewerContent.Slides) collectSlideIndex(content)
             loadSpeakableText(content, doc)
             loadPdfOutline()
@@ -1428,7 +1422,7 @@ class ViewerViewModel(
             } catch (_: OutOfMemoryError) {
                 ViewerContent.Failed(UiText(R.string.viewer_error_too_large))
             }
-            _state.update { it.copy(content = content, loadingThumbnail = null) }
+            _state.update { it.copy(content = content) }
             if (content is ViewerContent.Slides) collectSlideIndex(content)
             loadSpeakableText(content, doc)
             loadPdfOutline()
