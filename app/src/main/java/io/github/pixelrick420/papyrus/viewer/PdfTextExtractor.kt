@@ -147,7 +147,8 @@ object PdfTextExtractor {
                 else -> { current.dirX = 1f; current.dirY = 0f }
             }
             current.advance = position.widthDirAdj
-            current.size = position.fontSizeInPt
+            // fontSizeInPt ignores the CTM, so it does not share units with the matrix-derived gaps.
+            current.size = position.xScale
             current.height = position.heightDir
         }
 
