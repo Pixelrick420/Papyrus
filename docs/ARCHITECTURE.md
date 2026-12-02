@@ -11,6 +11,12 @@ Papyrus is Kotlin, Jetpack Compose and Room.
 - Format is detected from extension, then MIME type, then a content sniff.
 - Viewer readers extract the text used by both search and read aloud; PDF copy writes go through `PdfCopyWriter`.
 
+## Markdown diagrams
+
+- `mermaid/` is a vendored JVM copy of the mermaid-native parser and layout engine. `MermaidDiagrams.kt` parses each
+  `mermaid` fence, allows ten diagram types and applies the size limits; `MermaidCanvas.kt` records a scene as a
+  picture that the inline span and the full-screen viewer draw. Fences that are skipped stay code blocks.
+
 ## Data
 
 | Table | Role |

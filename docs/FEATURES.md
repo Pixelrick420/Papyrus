@@ -18,11 +18,11 @@ The README is the landing page. This is the reference for behavior that needs ex
 ## Reading
 
 - **Find in file** (Ctrl+F), **outline/go to page or line** (Ctrl+G), **scrub preview** in text/code, **bookmarks**
-  (Ctrl+D) with a per-document cap, and **reading position** with the same zoom after rotation.
+  (Ctrl+D) capped at 200 per document, and **reading position** with the same zoom after rotation.
 - **PDF selection**: long press to copy; library PDFs also offer Highlight/Remove highlight and note editing. Notes stay
   in Papyrus; **Save highlighted copy** writes plain highlights only through the system picker.
 - **PDF forms**: AcroForm fields are offered where the platform exposes them; edits affect the open document until
-  **Save a copy**. XFA cannot be filled; signatures can be seen but not signed.
+  **Save a copy**. At most 300 fields are listed. XFA cannot be filled; signatures can be seen but not signed.
 - **Read aloud** speaks pages, slides, chunks, blocks and markdown paragraphs; it shades sentence/word
   where the engine reports timing, works with the screen off, pauses for calls/other audio/headphone unplug, and
   exposes play/pause, skip, lock, speed and stop. Long units are split at sentence bounds where possible, otherwise
@@ -51,8 +51,10 @@ The README is the landing page. This is the reference for behavior that needs ex
   types are supported: flowchart, sequence, class, state, entity relationship, Gantt, pie, mindmap, git graph and
   timeline. Small diagrams fit to the text width; larger ones leave the code block until you tap the card. A tap opens
   a full-screen viewer with pinch zoom, pan, **Close diagram** and **Show source**/**Hide source**. An unsupported,
-  oversized or failed fence stays an ordinary code block with its source unchanged.
-- **DOC/DOCX/ODT/EPUB**: outlined where the format provides headings; EPUB cover is the thumbnail.
+  oversized or failed fence stays an ordinary code block with its source unchanged, as does a fence that holds a find
+  match while the query is open; a fence inside a closed section is hidden with it.
+- **DOC/DOCX/ODT/EPUB**: outlined where the format provides headings; EPUB cover is the thumbnail. DOCX also opens
+  `.docm`, `.dotx` and `.dotm`; ODT also opens `.ott`.
 - Per-format gaps are in [LIMITATIONS.md](LIMITATIONS.md).
 
 ## Opening documents

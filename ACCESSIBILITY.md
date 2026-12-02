@@ -37,8 +37,8 @@ checked by hand with the script below.
   -Pandroid.testInstrumentationRunnerArguments.class=io.github.pixelrick420.papyrus.ui.AccessibilitySemanticsTest
 ```
 
-A connected device or emulator must stay awake and unlocked (`adb shell svc power stayon true`). CI runs the same task
-on push to `main` and uploads the HTML report.
+A connected device or emulator must stay awake and unlocked (`adb shell svc power stayon true`). CI runs the emulator suite
+on pull requests and pushes to `main` and uploads the results.
 
 ## Manual checks
 

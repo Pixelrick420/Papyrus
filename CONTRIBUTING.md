@@ -13,6 +13,11 @@ Issues and pull requests are welcome.
 - `./gradlew detektDebug` runs the type-resolution rules; plain `detekt` only runs the AST rules.
 - Install tasks capture only plain values (paths and strings) in `doLast`: the configuration cache is on for every build.
 
+## Vendored code
+
+- `mermaid/` is a generated copy of the mermaid-native engine; do not edit it by hand. Run `tools/vendor-mermaid.sh`,
+  update the pin in `mermaid/VENDOR.md` and commit the diff. CI reruns the script and fails if `mermaid/src` differs.
+
 ## Compatibility policy
 
 - Downgrades are unsupported: Room has no `onDowngrade` handler, so installing an older build over a newer database fails. Uninstalling clears local data.

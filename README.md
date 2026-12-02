@@ -46,7 +46,7 @@
 | Format            | What you get                                                                                                  |
 | ----------------- | ------------------------------------------------------------------------------------------------------------- |
 | **PDF**           | Zoom, links, **Outline**, **Go to page**, text selection, highlights and notes, form filling, password unlock |
-| **DOCX / ODT**    | Headings, lists, tables, images, footnotes, reviewer comments, DOCX equations as text                         |
+| **DOCX / ODT**    | Headings, lists, tables, images, footnotes, reviewer comments, DOCX equations as text; also DOCM, DOTX, DOTM, OTT |
 | **DOC**           | Paragraphs and tables                                                                                         |
 | **EPUB**          | A reflowed book, its own table of contents as the **Outline**, its cover as the thumbnail                     |
 | **PowerPoint**    | Slides from PPTX, PPTM, POTX, POTM, PPSX and PPSM                                                             |
@@ -154,7 +154,7 @@ CI, tag and release steps are defined in `.github/workflows/build.yml`; signing 
 - **PDF form fields** need Android 15 (API 35) or Android 12+ with PDF SDK extension 13+; saving highlights into a
   copy needs extension 18+ or API 37+. XFA forms cannot be filled and signature fields cannot be signed.
 - **PDF notes** stay in Papyrus; a saved copy carries plain highlights only. A PDF over 128 MB is not read for an
-  outline, though a cached one is still shown.
+  outline, though a cached one is still shown, and find reports no matches in a PDF over 64 MB.
 - **Markdown** shows an image only as a `data:` URI, since the app never touches the network; every other image falls
   back to its alt text. Diagrams use a light background, cannot open their own links and may differ from Mermaid.js.
   Folds are forgotten when a document is reopened, and Android Share/process-text actions can include hidden-section
@@ -177,7 +177,8 @@ reading positions, bookmarks, highlights and a full-text index; encrypted files 
 and files whose read grant cannot be persisted are handed over transiently instead. Another app's handover joins only
 when the matching autosave setting is on (**Autosave external docs**, or **Autosave encrypted docs** for a protected
 file). Read aloud reuses the text the viewer already extracted. The flowchart, schema diagram and search-indexer
-detail are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+detail are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Markdown Mermaid diagrams are laid out by a vendored JVM
+engine in `mermaid/` (see [mermaid/VENDOR.md](mermaid/VENDOR.md)).
 
 ## Website
 

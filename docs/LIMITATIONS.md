@@ -30,6 +30,9 @@
   needs extension 18+ or API 37+. Elsewhere text, find and selection fall back to PDFBox. XFA cannot be filled,
   signatures cannot be signed, and field count is capped.
 - Notes are stored and drawn in Papyrus only; saved copies carry plain highlights.
+- Find reports no matches in a PDF over 64 MB (`MAX_PDF_FIND_BYTES`). Text boxes for highlighting are kept for the first
+  2,000,000 characters (`MAX_BOXED_CHARS` in `PdfTextExtractor.kt`); later pages stay searchable but not
+  highlightable. Outlines list at most 5,000 entries and the form-field list stops at 300.
 
 ## Markdown and images
 
@@ -43,9 +46,9 @@
 - Section folds live in the open document's memory; reopening a document shows every section expanded. Find folds are
   temporary and restore the stored state when the query closes.
 - Mermaid covers only flowchart, sequence, class, state, entity relationship, Gantt, pie, mindmap, git graph and
-  timeline. The first 16 fences are considered; each source is capped at 4,000 characters, flowchart and swimlane
-  graphs at 300 nodes and 500 edges, and a drawn scene at 5,000 commands and a finite positive size. Anything else
-  stays a code block.
+  timeline. The first 16 fences are considered; each source is capped at 4,000 characters, flowcharts at 300 nodes and
+  500 edges, and a drawn scene at 5,000 commands and a finite positive size. Anything else
+  stays a code block, including diagram types the vendored engine can parse but the app does not allow.
 - Diagrams always use a light canvas, ignore links in the diagram, and are drawn by a native layout rather than
   Mermaid.js, so details can differ. Inline display needs at least half-scale and a height of at most two screens;
   otherwise a labelled "Diagram: tap to open" card is shown. Read aloud skips a ready diagram's source.
@@ -70,7 +73,8 @@
 
 ## Text and code
 
-- UTF-8 and single-byte files have no size cap: text is decoded in chunks as it scrolls.
+- UTF-8 and single-byte files have no size cap: text is decoded in chunks as it scrolls. Find stops counting at 100,000
+  hits (`MAX_TEXT_FIND_HITS`).
 - UTF-16, multi-byte East Asian files and files the provider will not reopen twice are held in memory and capped.
 - Recognised code files seed lexer states for later chunks on demand (`lazyChunkStartStates` / `ensure(index)` in `SyntaxHighlighter.kt`); a chunk over `MAX_HIGHLIGHT_CHARS` (20,000) stays plain.
 
