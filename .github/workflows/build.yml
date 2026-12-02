@@ -32,6 +32,12 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: ./.github/actions/setup-android
 
+      - name: Verify vendored Mermaid sources
+        run: |
+          tools/vendor-mermaid.sh
+          git status --porcelain --ignored -- mermaid/src
+          test -z "$(git status --porcelain --ignored -- mermaid/src)"
+
       - name: Check
         run: ./gradlew --no-daemon check
 
@@ -120,12 +126,13 @@ jobs:
         run: python3 .github/scripts/evaluate-emulator-tests.py --min-pass-percent "$EMULATOR_MIN_PASS_PERCENT"
 
       # The soft gate would tolerate a failing golden; this class must be green in full.
-      - name: Grade raster goldens strictly
+      - name: Grade raster goldens and collapse strictly
         if: ${{ !cancelled() }}
         run: |
           python3 .github/scripts/evaluate-emulator-tests.py \
             --min-pass-percent 0 \
-            --require-class io.github.pixelrick420.papyrus.viewer.pptx.render.GoldenImageTest
+            --require-class io.github.pixelrick420.papyrus.viewer.pptx.render.GoldenImageTest \
+            --require-class io.github.pixelrick420.papyrus.ui.viewer.MarkdownCollapseTest
 
       - name: Upload emulator test results
         if: always()
@@ -203,7 +210,7 @@ jobs:
         uses: ./.github/actions/setup-android
 
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: ./gradlew --no-daemon testDebugUnitTest :mermaid:test
 
       # A committed keystore is a compromised key; secrets are string-only, so it travels base64-encoded.
       - name: Check signing secrets are present

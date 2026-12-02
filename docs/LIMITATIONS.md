@@ -33,9 +33,22 @@
 
 ## Markdown and images
 
-- Only `data:` images are shown; others fall back to alt text.
+- Only `data:` images are shown; others fall back to alt text. At most 40 images load, each decoded no larger than
+  1,536 px on either side. Past that count, alt text is shown; with no alt text a zero-width placeholder keeps offsets.
 - SVG uses the EPUB subset. Bad or oversized drawings fall back; scripts never run.
-- Markdown reads up to 6 MB, renders up to 128 `$$...$$` formulas, and leaves formulas over 4,096 characters as text.
+- Markdown reads up to 6 MB and renders only `$$...$$`, at most the first 128 formulas and none over 4,096 characters.
+  A formula in a table cell stays as text and does not disable other formulas.
+- Copy from a folded document yields the original source. Android's Share and process-text actions receive the
+  displayed text, so they can include the zero-width placeholders that hold folded offsets.
+- Section folds live in the open document's memory; reopening a document shows every section expanded. Find folds are
+  temporary and restore the stored state when the query closes.
+- Mermaid covers only flowchart, sequence, class, state, entity relationship, Gantt, pie, mindmap, git graph and
+  timeline. The first 16 fences are considered; each source is capped at 4,000 characters, flowchart and swimlane
+  graphs at 300 nodes and 500 edges, and a drawn scene at 5,000 commands and a finite positive size. Anything else
+  stays a code block.
+- Diagrams always use a light canvas, ignore links in the diagram, and are drawn by a native layout rather than
+  Mermaid.js, so details can differ. Inline display needs at least half-scale and a height of at most two screens;
+  otherwise a labelled "Diagram: tap to open" card is shown. Read aloud skips a ready diagram's source.
 
 ## CSV and TSV
 

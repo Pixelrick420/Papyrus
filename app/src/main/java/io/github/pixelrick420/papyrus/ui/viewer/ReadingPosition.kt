@@ -125,11 +125,14 @@ internal fun MarkdownPositionEffects(
     position: PositionHooks,
     target: ReadingLocation?,
     contentTopPx: Float,
+    reveal: suspend (Int) -> Unit = {},
 ) {
     val hooks by rememberUpdatedState(position)
+    val revealTarget by rememberUpdatedState(reveal)
 
     LaunchedEffect(scroll, target) {
         if (target == null) return@LaunchedEffect
+        revealTarget(target.unit)
         scrollToOffset(scroll, layout, target.unit, contentTopPx)
         withFrameNanos { }
         val applied = markdownSample(scroll, layout(), textLength, zoom.committedScale, contentTopPx)
@@ -140,6 +143,7 @@ internal fun MarkdownPositionEffects(
     val jump = position.jump
     LaunchedEffect(scroll, jump) {
         val to = jump.targetFor(LocationKind.CHAR, textLength) ?: return@LaunchedEffect
+        revealTarget(to.unit)
         // A restore opens at the top already, but a jump to the start has to bring the reader back to it.
         if (to.unit <= 0) scroll.scrollTo(0) else scrollToOffset(scroll, layout, to.unit, contentTopPx)
     }

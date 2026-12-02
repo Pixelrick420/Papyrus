@@ -31,7 +31,7 @@
     <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/home.png" width="190" alt="The Papyrus library screen"><br><sub><b>Library</b><br>search, sort &amp; filter, starred files</sub></td>
     <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/filter.png" width="190" alt="The sort and filter sheet"><br><sub><b>Sort &amp; filter</b><br>one sheet, a live match count</sub></td>
     <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/pdf.png" width="190" alt="A PDF open in the viewer"><br><sub><b>PDF</b><br>zoom, links, outline, go to page</sub></td>
-    <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/md.png" width="190" alt="A Markdown document open in the viewer"><br><sub><b>Markdown</b><br>tables, task lists, maths, code</sub></td>
+    <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/md.png" width="190" alt="A Markdown document open in the viewer"><br><sub><b>Markdown</b><br>tables, folds, diagrams, maths</sub></td>
   </tr>
   <tr>
     <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/find.png" width="190" loading="lazy" alt="Find in file"><br><sub><b>Find in file</b><br>every format, Ctrl+F</sub></td>
@@ -50,7 +50,7 @@
 | **DOC**           | Paragraphs and tables                                                                                         |
 | **EPUB**          | A reflowed book, its own table of contents as the **Outline**, its cover as the thumbnail                     |
 | **PowerPoint**    | Slides from PPTX, PPTM, POTX, POTM, PPSX and PPSM                                                             |
-| **Markdown**      | Tables, task lists, maths, footnotes, autolinks, coloured code fences, `data:` URI images                     |
+| **Markdown**      | Styled tables, coloured headings, foldable sections, offline Mermaid diagrams, maths, footnotes and images |
 | **Text / Logs**   | Fixed-size chunks, selectable text, optional line numbers, no-wrap mode, hyphenated prose                     |
 | **Code / Conf**   | The same text pipeline, with syntax colour for many languages, found by name or by content                    |
 | **CSV / TSV**     | A header row in bold, wrapping cells, sideways scroll for wide tables                                         |
@@ -83,6 +83,8 @@ shebang, an XML root, JSON or Objective-C.
 - **Reading position** restored with the same zoom, even after a rotation.
 - **Read aloud** with sentence and word highlighting and playback with the screen off.
 - **Zoom**, and links that open `http`, `https`, `mailto` and `tel`.
+- **Markdown** headings in six colours, tables with borders and shaded rows, and sections that fold when you tap a
+  heading. Supported Mermaid diagrams draw offline; tap one to open it full screen.
 - **PowerPoint** slides with text, tables, shapes, pictures, charts, SmartArt, WordArt and effects.
 
 ### Settings
@@ -154,7 +156,9 @@ CI, tag and release steps are defined in `.github/workflows/build.yml`; signing 
 - **PDF notes** stay in Papyrus; a saved copy carries plain highlights only. A PDF over 128 MB is not read for an
   outline, though a cached one is still shown.
 - **Markdown** shows an image only as a `data:` URI, since the app never touches the network; every other image falls
-  back to its alt text.
+  back to its alt text. Diagrams use a light background, cannot open their own links and may differ from Mermaid.js.
+  Folds are forgotten when a document is reopened, and Android Share/process-text actions can include hidden-section
+  placeholders; Copy does not. Only the first 128 `$$...$$` formulas render, and a formula in a table cell stays text.
 - **CSV and TSV** tables are not read aloud.
 - **Content search** only finds indexed text: encrypted and DRM-protected files and those over the 64 MB source cap
   are not indexed, a document is indexed only up to 1,000,000 characters, and a scanned PDF with no text layer is

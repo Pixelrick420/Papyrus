@@ -34,3 +34,4 @@ buildCache {
 
 rootProject.name = "Papyrus"
 include(":app")
+include(":mermaid")
