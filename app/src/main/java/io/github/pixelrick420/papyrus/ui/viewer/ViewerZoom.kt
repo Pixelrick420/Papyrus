@@ -1,5 +1,6 @@
 package io.github.pixelrick420.papyrus.ui.viewer
 
+import android.text.Layout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -56,8 +57,56 @@ data class ScaleCommit(val from: Float, val to: Float, val focal: Offset) {
 fun anchoredScroll(scroll: Float, focal: Float, commit: ScaleCommit): Float =
     commit.ratio * (scroll + focal) - focal
 
+/** A line's source offset and its distance from the viewport top, kept across a text rebuild. */
+internal data class ScrollPin(val offset: Int, val distanceFromTop: Int)
+
+/** Puts the pinned line back at the same distance from the top after the layout changes. */
+internal fun pinnedScroll(pin: ScrollPin, lineTop: Int, contentTopPx: Int, maxValue: Int): Int =
+    (contentTopPx + lineTop - pin.distanceFromTop).coerceIn(0, maxValue.coerceAtLeast(0))
+
 interface ZoomAnchor {
     fun onCommit(commit: ScaleCommit)
+}
+
+/** Records the line to hold across a text rebuild, then pins it once the new layout is known. */
+internal class MarkdownScrollPinner(
+    private val anchor: ScrollZoomAnchor,
+    private val scroll: ScrollState,
+    private val contentTopPx: Float,
+) {
+
+    private var requested: ScrollPin? = null
+
+    /** [offset] is the tapped heading, or null for the first visible line. */
+    fun capture(layout: Layout?, offset: Int? = null) {
+        if (layout == null || layout.lineCount == 0) return
+        val at = offset?.coerceIn(0, layout.text.length)
+            ?: layout.getLineStart(layout.getLineForVertical((scroll.value - contentTopPx).roundToInt().coerceAtLeast(0)))
+        val line = layout.getLineForOffset(at)
+        requested = ScrollPin(at, (contentTopPx + layout.getLineTop(line) - scroll.value).roundToInt())
+    }
+
+    /** A redraw holds the reader's line unless a tap already named one. */
+    fun captureIfIdle(layout: Layout?) {
+        if (requested == null) capture(layout)
+    }
+
+    /** Returns true when a pin was pending, so the caller knows to settle. */
+    fun apply(layout: () -> Layout?): Boolean {
+        val pin = requested ?: return false
+        requested = null
+        anchor.pin {
+            val textLayout = layout() ?: return@pin scroll.value.toFloat()
+            val line = textLayout.getLineForOffset(pin.offset.coerceIn(0, textLayout.text.length))
+            pinnedScroll(pin, textLayout.getLineTop(line), contentTopPx.roundToInt(), scroll.maxValue).toFloat()
+        }
+        return true
+    }
+
+    fun cancel() {
+        requested = null
+        anchor.cancelPin()
+    }
 }
 
 @Stable
@@ -322,6 +371,16 @@ class ScrollZoomAnchor(private val scroll: ScrollState, val horizontal: Boolean)
     private class Goal(val target: () -> Float)
 
     private var goal by mutableStateOf<Goal?>(null)
+
+    /** Pin a supplied target; the bridge paints the shift before settle converges on the new layout. */
+    fun pin(target: () -> Float) {
+        goal = Goal(target)
+    }
+
+    /** A user's own scroll wins over a pending pin. */
+    fun cancelPin() {
+        goal = null
+    }
 
     override fun onCommit(commit: ScaleCommit) {
         goal = null

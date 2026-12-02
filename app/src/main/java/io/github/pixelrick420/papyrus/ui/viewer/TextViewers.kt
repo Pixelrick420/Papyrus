@@ -1,5 +1,8 @@
 package io.github.pixelrick420.papyrus.ui.viewer
 
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
@@ -49,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -62,6 +66,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -79,26 +85,34 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.pixelrick420.papyrus.R
 import io.github.pixelrick420.papyrus.data.LocationKind
+import io.github.pixelrick420.papyrus.ui.theme.LocalColorblindMode
+import io.github.pixelrick420.papyrus.ui.theme.MarkdownColors
 import io.github.pixelrick420.papyrus.viewer.BlockDirection
 import io.github.pixelrick420.papyrus.viewer.CodeLanguage
 import io.github.pixelrick420.papyrus.viewer.LexStates
 import io.github.pixelrick420.papyrus.viewer.MARKDOWN_BASE_TEXT_SP
 import io.github.pixelrick420.papyrus.viewer.MarkdownFootnotes
+import io.github.pixelrick420.papyrus.viewer.MermaidResult
 import io.github.pixelrick420.papyrus.viewer.MarkdownStylePlugin
+import io.github.pixelrick420.papyrus.viewer.accessibilityLabel
 import io.github.pixelrick420.papyrus.viewer.OfficeBlock
 import io.github.pixelrick420.papyrus.viewer.OfficeCell
 import io.github.pixelrick420.papyrus.viewer.SyntaxHighlighter
 import io.github.pixelrick420.papyrus.viewer.TEXT_LINES_PER_CHUNK
 import io.github.pixelrick420.papyrus.viewer.TextChunkView
+import io.github.pixelrick420.papyrus.viewer.findMermaidFences
 import io.github.pixelrick420.papyrus.viewer.loadOrNull
 import io.github.pixelrick420.papyrus.viewer.numberedLines
 import io.github.pixelrick420.papyrus.viewer.direction
+import io.ratex.RaTeXSpan
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.spans.CodeBlockSpan
 import io.noties.markwon.core.spans.CodeSpan
 import io.noties.markwon.core.spans.LinkSpan
-import io.noties.markwon.ext.tables.TableRowSpan
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -158,6 +172,7 @@ fun MarkdownViewer(
     markwon: Markwon,
     source: String,
     text: Spanned,
+    viewState: MarkdownViewState<Spanned>,
     findQuery: String,
     zoom: ZoomState,
     modifier: Modifier = Modifier,
@@ -167,6 +182,7 @@ fun MarkdownViewer(
     arrival: ArrivalHighlight? = null,
     highlightAlpha: Float = 1f,
     latexFactory: LatexSpanFactory? = null,
+    truncationNotice: String? = null,
 ) {
     val scroll = rememberScrollState()
     val geometry = rememberScrollGeometry(scroll)
@@ -175,17 +191,158 @@ fun MarkdownViewer(
     // The same palette as a source file, picked the same way, so a fenced block matches the code viewer.
     val surface = MaterialTheme.colorScheme.surface
     val codeStyles = remember(surface) { SyntaxPalette.forSurface(surface).codeStyles() }
+    // Light/dark comes from the surface, exactly as for the code palette; colour-blind is a separate switch.
+    val colorblind = LocalColorblindMode.current
+    val headingPalette = remember(surface, colorblind) {
+        MarkdownColors.headingPalette(dark = isDarkSurface(surface), colorblind = colorblind)
+    }
     val baseTextPx = with(LocalDensity.current) { MARKDOWN_BASE_SP.toPx() }
     // Pixels, not sp: `TextView.textSize` reads sp, so handing it `toPx()` scaled the body by the
     // density twice.
     val textPx = baseTextPx * zoom.committedScale
-    val rendered = rememberRenderedMarkdown(markwon, source, text, textPx, textColor, linkColor, latexFactory)
-    val highlighted = rememberHighlightedText(rendered, findQuery)
+    val paintKey = remember(textPx, textColor, linkColor) { MarkdownPaintKey(textPx, textColor, linkColor) }
+    val decorate = remember(latexFactory) { { base: Spanned -> base.withLatexPlaceholders(latexFactory) } }
+    var rendered by remember(text) {
+        val initial = decorate(text)
+        viewState.seed(initial, paintKey)
+        mutableStateOf<Spanned>(initial)
+    }
+    LaunchedEffect(text, paintKey) {
+        val cached = viewState.request(paintKey)
+        if (cached != null) {
+            rendered = cached
+            return@LaunchedEffect
+        }
+        val fresh = withContext(MarkdownRenderDispatcher + NonCancellable) {
+            decorate(markwon.toMarkdown(source))
+        }
+        viewState.publish(paintKey, fresh)
+        if (viewState.isLatest(paintKey)) rendered = fresh
+    }
+    val settledQuery = rememberSettledQuery(findQuery)
+    val highlighted = rememberHighlightedText(rendered, settledQuery)
+    val sections = remember(text, truncationNotice) {
+        val tail = truncationNotice?.let { text.lastIndexOf(it) }?.takeIf { it >= 0 } ?: text.length
+        foldSections(text, text.headingMarks(), tail)
+    }
+    val sectionsState = rememberUpdatedState(sections)
+    val foldedState = rememberUpdatedState(viewState.folded)
+    val toggleFold = remember(viewState) {
+        { heading: IntRange ->
+            val section = sectionsState.value.firstOrNull { it.heading == heading }
+            if (section != null) {
+                val next = if (section.id in foldedState.value) foldedState.value - section.id else foldedState.value + section.id
+                viewState.setFolded(next)
+            }
+        }
+    }
+    val matches = remember(text, settledQuery) {
+        if (settledQuery.isBlank()) emptyList() else findMatchRanges(text, settledQuery)
+    }
+    val shownFolded = remember(viewState.folded, matches, sections) {
+        viewState.folded.openForFind(matches, sections)
+    }
+    val fences = remember(text) { findMermaidFences(text) }
+    val results = viewState.mermaidResults
+    var appliedMermaid by remember(text) { mutableStateOf(emptyList<MermaidResult>()) }
+    LaunchedEffect(results, fences.size) {
+        if (results.isEmpty()) return@LaunchedEffect
+        if (results.size >= fences.size) {
+            appliedMermaid = results
+        } else {
+            delay(MERMAID_APPLY_DELAY_MS)
+            appliedMermaid = results
+        }
+    }
+    var diagramWidthPx by remember { mutableIntStateOf(0) }
+    var openDiagramIndex by rememberSaveable(source) { mutableIntStateOf(-1) }
+    val density = LocalDensity.current.density
+    val foldPalette by rememberUpdatedState(
+        FoldPalette(
+            chip = MaterialTheme.colorScheme.surfaceVariant.toArgb(),
+            ink = MaterialTheme.colorScheme.onSurfaceVariant.toArgb(),
+        ),
+    )
+    val resources = LocalContext.current.resources
+    val cardSurface = MaterialTheme.colorScheme.surfaceVariant.toArgb()
+    val cardInk = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val cardPalette = remember(cardSurface, cardInk) { MermaidCardPalette(cardSurface, cardInk) }
+    val labels = remember(shownFolded, sections, text, resources) {
+        val result = mutableMapOf<Int, String>()
+        for (section in sections) {
+            if (section.id in shownFolded) {
+                val count = section.hiddenLines(text)
+                result[section.id] = resources.getQuantityString(R.plurals.viewer_lines_hidden, count, count)
+            }
+        }
+        result
+    }
+    val diagrams = remember(
+        appliedMermaid,
+        fences,
+        shownFolded,
+        matches,
+        diagramWidthPx,
+        density,
+        scroll.viewportSize,
+        viewState,
+        cardPalette,
+        resources,
+    ) {
+        sections.mermaidCollapsesFor(
+            fences = fences,
+            results = appliedMermaid,
+            folded = shownFolded,
+            matches = matches,
+            availableWidthPx = diagramWidthPx.toFloat(),
+            density = density,
+            maxHeightPx = scroll.viewportSize * 2f,
+            picture = viewState::mermaidPicture,
+            cardLabel = resources.getString(R.string.viewer_mermaid_card),
+            cardPalette = { cardPalette },
+        )
+    }
+    val collapses = remember(shownFolded, sections, labels, diagrams) {
+        sections.collapsesFor(shownFolded) { section -> FoldChipSpan(labels.getValue(section.id)) { foldPalette } } + diagrams
+    }
+    val diagramSemantics = remember(diagrams, appliedMermaid, resources) {
+        val fallback = resources.getString(R.string.viewer_mermaid_title)
+        diagrams.mapNotNull { collapse ->
+            val span = collapse.span as? MermaidTapSpan ?: return@mapNotNull null
+            val scene = (appliedMermaid.getOrNull(span.fenceIndex) as? MermaidResult.Ready)?.scene
+                ?: return@mapNotNull null
+            DiagramSemantic(collapse.range, span.fenceIndex, scene.accessibilityLabel(fallback))
+        }
+    }
+    val diagramSemanticsState = rememberUpdatedState(diagramSemantics)
+    val openDiagram = remember(openDiagramIndex, fences, appliedMermaid, viewState, diagramSemantics) {
+        val ready = appliedMermaid.getOrNull(openDiagramIndex) as? MermaidResult.Ready ?: return@remember null
+        val picture = safePicture(ready.scene, viewState::mermaidPicture) ?: return@remember null
+        val label = diagramSemantics.firstOrNull { it.fenceIndex == openDiagramIndex }?.label
+        MermaidViewerDiagram(fences[openDiagramIndex].source, picture, label)
+    }
+    // Collapsing walks every span in the document, so it runs off the main thread. With no folds the
+    // highlighted instance is already the display and needs no copy at all.
+    val display by produceState(initialValue = highlighted, highlighted, collapses) {
+        value = if (collapses.isEmpty()) highlighted else withContext(MarkdownRenderDispatcher + NonCancellable) {
+            highlighted.collapsed(collapses)
+        }
+    }
+    val revealOffset: suspend (Int) -> Unit = { offset ->
+        val next = viewState.folded.revealing(listOf(offset), sections)
+        if (next != viewState.folded) {
+            viewState.setFolded(next)
+            // The new display reaches the TextView a composition and a measure later.
+            withFrameNanos { }
+        }
+    }
+    val reveal by rememberUpdatedState(revealOffset)
     val arrivalRange = remember(text, arrival?.term) {
         arrival?.term?.let { findMatchRanges(text, it).firstOrNull() }
     }
     val arrivalSpans = remember { ArrivalSpans() }
     val textState = remember { MarkdownTextState() }
+    val latexApplier = remember(latexFactory) { LatexApplier(RaTeXSpan::class.java) }
     // The column's own 16.dp padding sits above the text inside the scrolled content.
     val contentTopPx = with(LocalDensity.current) { 16.dp.toPx() }
     MarkdownPositionEffects(
@@ -196,6 +353,7 @@ fun MarkdownViewer(
         position = position,
         target = rememberRestoredTarget(LocationKind.CHAR, text.length, position),
         contentTopPx = contentTopPx,
+        reveal = revealOffset,
     )
     val spoken = rememberSpokenRange(speaking, text, ttsLocked) { scroll.viewportSize }
     val spokenSpans = remember { SpokenSpans() }
@@ -205,13 +363,14 @@ fun MarkdownViewer(
     val followScope = rememberCoroutineScope()
     val followMemo = remember { MarkdownFollowMemo() }
     val followMarginPx = with(LocalDensity.current) { FollowTopMargin.toPx() }
-    val spokenOffset = spoken?.let { it.word?.first ?: it.sentence?.first }
+    val spokenOffset = spoken?.target
     LaunchedEffect(spokenOffset, ttsLocked) {
         if (spokenOffset == null || !ttsLocked) {
             // Unlocked, or nothing is being read: locking again starts from nothing and follows at once.
             followMemo.line = -1
             return@LaunchedEffect
         }
+        reveal(spokenOffset)
         snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
         val layout = textState.view?.layout ?: return@LaunchedEffect
         val line = layout.getLineForOffset(spokenOffset.coerceIn(0, layout.text.length))
@@ -227,29 +386,50 @@ fun MarkdownViewer(
         }
     }
     val opener = LocalLinkOpener.current
-    val movement = remember(opener, scroll, contentTopPx, followMarginPx) {
-        GuardedLinkMovementMethod { url ->
-            val offset = textState.text?.footnoteOffset(url)
-            val layout = textState.view?.layout
-            if (offset == null || layout == null) {
-                opener(url)
-            } else {
-                val line = layout.getLineForOffset(offset.coerceIn(0, layout.text.length))
-                val target = (contentTopPx + layout.getLineTop(line) - followMarginPx).roundToInt().coerceIn(0, scroll.maxValue)
-                followScope.launch { scroll.animateScrollTo(target, spring(stiffness = Spring.StiffnessMediumLow)) }
-            }
-        }
-    }
-
     // A commit re-wraps the text, so the anchor pins the paragraph at the commit; the text reaches its
     // new height a measure later, so the scroll follows and the bridge paints between.
     val anchor = remember(scroll) { ScrollZoomAnchor(scroll, horizontal = false) }
     ZoomAnchorEffect(zoom, anchor)
+    val pinner = remember(scroll, anchor, contentTopPx) { MarkdownScrollPinner(anchor, scroll, contentTopPx) }
+    var pinVersion by remember { mutableIntStateOf(0) }
     LaunchedEffect(zoom.lastCommit) {
         zoom.lastCommit?.let { anchor.settle(zoom) }
     }
+    LaunchedEffect(pinVersion) {
+        if (pinVersion == 0) return@LaunchedEffect
+        withFrameNanos { }
+        anchor.settle(zoom)
+    }
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.isScrollInProgress }.collect { if (it) pinner.cancel() }
+    }
 
-    ZoomableScrollArea(geometry, { if (!ttsLocked) scroll.scrollBy(it) }, zoom, modifier) { scrollModifier ->
+    val movement = remember(opener, scroll, contentTopPx, followMarginPx, toggleFold, reveal) {
+        GuardedLinkMovementMethod(
+            onLink = { url ->
+                val offset = textState.text?.footnoteOffset(url)
+                if (offset == null) {
+                    opener(url)
+                } else {
+                    followScope.launch {
+                        reveal(offset)
+                        val layout = textState.view?.layout ?: return@launch
+                        val line = layout.getLineForOffset(offset.coerceIn(0, layout.text.length))
+                        val target =
+                            (contentTopPx + layout.getLineTop(line) - followMarginPx).roundToInt().coerceIn(0, scroll.maxValue)
+                        scroll.animateScrollTo(target, spring(stiffness = Spring.StiffnessMediumLow))
+                    }
+                }
+            },
+            onHeadingTap = toggleFold,
+            onHeadingPin = { offset -> pinner.capture(textState.view?.layout, offset) },
+            onDiagramTap = { index -> openDiagramIndex = index },
+        )
+    }
+
+    ZoomableScrollArea(geometry, { if (!ttsLocked) scroll.scrollBy(it) }, zoom, modifier, scrubPreview = { _ ->
+        openDiagram?.let { diagram -> MermaidViewer(diagram = diagram, onClose = { openDiagramIndex = -1 }) }
+    }) { scrollModifier ->
         ScaledTypography(zoom.committedScale) {
             SelectionContainer {
                 Column(
@@ -259,16 +439,22 @@ fun MarkdownViewer(
                         .padding(16.dp),
                 ) {
                     AndroidView(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { diagramWidthPx = it.width },
                         // Native TextView: outside the Compose type system, its size tracks that scale.
                         factory = { context ->
-                            TextView(context).apply {
+                            MarkdownTextView(context).apply {
                                 setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx)
                                 setLineSpacing(0f, LINE_SPACING_MULTIPLIER)
                                 // The setter, not `isTextSelectable = true`: that resolves to the
                                 // read-only val.
                                 setTextIsSelectable(true)
-                                exposeMarkdownSemantics()
+                                exposeMarkdownSemantics(
+                                    sections = { sectionsState.value },
+                                    folded = { foldedState.value },
+                                    onFold = toggleFold,
+                                    diagrams = { diagramSemanticsState.value },
+                                    onDiagram = { index -> openDiagramIndex = index },
+                                )
                             }
                         },
                         update = { view ->
@@ -278,16 +464,23 @@ fun MarkdownViewer(
                             // Committed scale, not live: the preview layer paints the in-flight gesture, and
                             // resizing per frame relaid out the whole document.
                             view.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx)
-                            // Code colours follow the theme, which can change while the text stays.
-                            markwon.getPlugin(MarkdownStylePlugin::class.java)?.applyTheme(view, codeStyles)
+                            // Code and heading colours follow the theme, which can change while the text stays.
+                            markwon.getPlugin(MarkdownStylePlugin::class.java)?.applyTheme(view, codeStyles, headingPalette)
                             // Only on a change: setting text kills a copy in progress; the view too, since
                             // `ScaledTypography` composes differently at 1x.
-                            if (textState.view !== view || textState.text !== highlighted) {
+                            if (textState.view !== view || textState.text !== display) {
+                                pinner.captureIfIdle(view.layout)
                                 textState.view = view
-                                textState.text = highlighted
-                                markwon.setParsedMarkdown(view, highlighted)
+                                textState.text = display
+                                // The display may be a collapsed copy with the same offsets; copy reads this.
+                                view.source = highlighted
+                                markwon.setParsedMarkdown(view, display)
                                 view.refreshMarkdownSemantics()
+                                if (pinner.apply { textState.view?.layout }) pinVersion++
                             }
+                            // Restores cached formulas after a re-set, and after find rebuilds the text.
+                            val spanText = view.text as? Spannable
+                            if (spanText != null) latexApplier.apply(spanText)
                             // After any re-set of the text, which drops every span it had.
                             spokenSpans.show(view, spoken, sentenceColor, wordColor)
                             arrivalSpans.show(view, arrivalRange, highlightAlpha, textColor)
@@ -298,36 +491,22 @@ fun MarkdownViewer(
         }
     }
 
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(latexFactory, highlighted, textPx, textColor) {
+    LaunchedEffect(latexFactory, textPx, textColor) {
         val factory = latexFactory ?: return@LaunchedEffect
         if (factory.ranges.isEmpty()) return@LaunchedEffect
 
-        val deferreds = factory.createSpans(scope, textPx, textColor)
-        var from = 0
-        while (from < deferreds.size) {
-            val to = minOf(from + LATEX_APPLY_BATCH, deferreds.size)
-            val rendered = (from until to).map { deferreds[it].await() }
-            val view = textState.view ?: return@LaunchedEffect
-            if (textState.text !== highlighted) return@LaunchedEffect
-            val viewText = SpannableStringBuilder(view.text as Spanned)
-            val placeholders = viewText.getSpans(0, viewText.length, LatexPlaceholderSpan::class.java)
-            var applied = false
-            for ((range, span) in rendered) {
-                val placeholder = placeholders.firstOrNull { it.range == range } ?: continue
-                val start = viewText.getSpanStart(placeholder)
-                val end = viewText.getSpanEnd(placeholder)
-                viewText.removeSpan(placeholder)
-                if (span != null) {
-                    viewText.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                applied = true
+        coroutineScope {
+            val deferreds = factory.createSpans(this, textPx, textColor)
+            var from = 0
+            while (from < deferreds.size) {
+                val to = minOf(from + LATEX_APPLY_BATCH, deferreds.size)
+                val rendered = (from until to).map { deferreds[it].await() }
+                for ((range, span) in rendered) latexApplier.resolve(range, span)
+                val text = textState.view?.text as? Spannable ?: continue
+                latexApplier.apply(text)
+                textState.view?.postInvalidate()
+                from = to
             }
-            if (applied) {
-                view.setText(viewText)
-                view.postInvalidate()
-            }
-            from = to
         }
     }
 }
@@ -344,6 +523,41 @@ private class MarkdownTextState {
 
 private class MarkdownFollowMemo {
     var line = -1
+}
+
+private class FoldPalette(val chip: Int, val ink: Int)
+
+/** Drawn where the hidden lines were; the palette is read on each draw, so a theme change needs no re-set. */
+private class FoldChipSpan(
+    private val label: String,
+    private val palette: () -> FoldPalette,
+) : CollapsedSpan() {
+
+    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
+        (paint.measureText(label) + paint.textSize * 0.6f).roundToInt()
+
+    override fun draw(
+        canvas: Canvas,
+        text: CharSequence?,
+        start: Int,
+        end: Int,
+        x: Float,
+        top: Int,
+        y: Int,
+        bottom: Int,
+        paint: Paint,
+    ) {
+        val colors = palette()
+        val pad = paint.textSize * 0.3f
+        val width = paint.measureText(label) + pad * 2
+        val radius = paint.textSize * 0.2f
+        val previous = paint.color
+        paint.color = colors.chip
+        canvas.drawRoundRect(RectF(x, top.toFloat(), x + width, bottom.toFloat()), radius, radius, paint)
+        paint.color = colors.ink
+        canvas.drawText(label, x + pad, y - (paint.descent() + paint.ascent()) / 2f, paint)
+        paint.color = previous
+    }
 }
 
 // Moved in place, so a new word costs a repaint and not the re-setting of the whole document, which would also drop a selection in progress.
@@ -424,75 +638,79 @@ private class ArrivalSpans {
     }
 }
 
-private class LatexPlaceholderSpan(val range: LatexRange)
+internal class LatexPlaceholderSpan(val range: LatexRange)
 
-// Table row spans freeze the paint at first draw, so a document with tables gets a fresh `Spanned`
-// whenever the paint changes; one without tables keeps the shared parse and pays nothing.
-@Composable
-private fun rememberRenderedMarkdown(
-    markwon: Markwon,
-    source: String,
-    parsed: Spanned,
-    textPx: Float,
-    textColor: Int,
-    linkColor: Int,
-    latexFactory: LatexSpanFactory?,
-): SpannableStringBuilder {
-    val hasTables = remember(parsed) { parsed.getSpans(0, parsed.length, TableRowSpan::class.java).isNotEmpty() }
-    val base = if (hasTables) {
-        remember(markwon, source, textPx, textColor, linkColor) { markwon.toMarkdown(source) }
-    } else {
-        parsed
-    }
-    return remember(base, latexFactory) {
-        val builder = SpannableStringBuilder(base)
-        val factoryRanges = latexFactory?.ranges.orEmpty()
-        if (factoryRanges.isNotEmpty()) {
-            val codeRanges = buildList {
-                addAll(builder.codeRanges(CodeSpan::class.java))
-                addAll(builder.codeRanges(CodeBlockSpan::class.java))
-            }
-            val renderedRanges = renderedLatexRanges(builder.toString(), codeRanges)
-            if (renderedRanges.size == factoryRanges.size) {
-                renderedRanges.zip(factoryRanges).reversed().forEach { (rendered, factoryRange) ->
-                    builder.setSpan(
-                        LatexPlaceholderSpan(factoryRange),
-                        rendered.first,
-                        rendered.last + 1,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                }
-            }
+internal fun Spanned.withLatexPlaceholders(latexFactory: LatexSpanFactory?): SpannableStringBuilder {
+    val builder = SpannableStringBuilder(this)
+    val factoryRanges = latexFactory?.ranges.orEmpty()
+    if (factoryRanges.isNotEmpty()) {
+        val codeRanges = buildList {
+            addAll(builder.codeRanges(CodeSpan::class.java))
+            addAll(builder.codeRanges(CodeBlockSpan::class.java))
         }
-        builder
+        val renderedRanges = renderedLatexRanges(builder.toString(), codeRanges)
+        pairLatexRanges(builder.toString(), renderedRanges, factoryRanges).reversed().forEach { (rendered, factoryRange) ->
+            builder.setSpan(
+                LatexPlaceholderSpan(factoryRange),
+                rendered.first,
+                rendered.last + 1,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
     }
+    return builder
 }
 
 private fun <T : Any> Spanned.codeRanges(type: Class<T>): List<IntRange> =
-    getSpans(0, length, type).map { getSpanStart(it)..getSpanEnd(it) }
+    getSpans(0, length, type).map { getSpanStart(it) until getSpanEnd(it) }
 
-internal fun renderedLatexRanges(text: String, codeRanges: List<IntRange>): List<IntRange> =
-    LATEX_RANGE_REGEX.findAll(text)
-        .filterNot { match -> codeRanges.any { match.range.first in it } }
-        .map { it.range }
-        .toList()
+internal fun renderedLatexRanges(text: String, codeRanges: List<IntRange>): List<IntRange> {
+    val chars = text.toCharArray()
+    for (range in codeRanges) {
+        for (i in range) if (i in chars.indices && chars[i] == '$') chars[i] = ' '
+    }
+    return LATEX_RANGE_REGEX.findAll(chars.concatToString()).map { it.range }.toList()
+}
 
-/** Debounced: applying spans walks the whole document, which a fast typist would feel. */
+// CommonMark can consume emphasis markers and backslashes, so compare without them.
+private const val LATEX_KEY_IGNORED = "*_~`\\ \t\r\n\u00A0"
+
+private fun latexKey(latex: String) = latex.filterNot { it in LATEX_KEY_IGNORED }
+
+// A table formula duplicated later in the body pairs with the table's source entry; the drawn math is identical.
+internal fun pairLatexRanges(
+    text: String,
+    rendered: List<IntRange>,
+    formulas: List<LatexRange>,
+): List<Pair<IntRange, LatexRange>> {
+    val keys = formulas.map { latexKey(it.latex) }
+    var next = 0
+    return rendered.mapNotNull { range ->
+        val wanted = latexKey(text.substring(range.first + 2, range.last - 1))
+        val found = (next until formulas.size).firstOrNull { keys[it] == wanted } ?: return@mapNotNull null
+        next = found + 1
+        range to formulas[found]
+    }
+}
+
+/** One debounce for highlighting and for the folds find opens, so the two never disagree. */
 @Composable
-private fun rememberHighlightedText(text: Spanned, query: String): Spanned {
-    // Seeded with the highlight, not the bare text: a new `text` (a table re-render) would otherwise blank
-    // the matches until the debounce fires.
-    var highlighted by remember(text) { mutableStateOf(if (query.isBlank()) text else text.withHighlight(query)) }
-    LaunchedEffect(text, query) {
+private fun rememberSettledQuery(query: String): String {
+    var settled by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
         if (query.isBlank()) {
-            highlighted = text
+            settled = query
             return@LaunchedEffect
         }
         kotlinx.coroutines.delay(HIGHLIGHT_DEBOUNCE_MS)
-        highlighted = text.withHighlight(query)
+        settled = query
     }
-    return highlighted
+    return settled
 }
+
+@Composable
+private fun rememberHighlightedText(text: Spanned, query: String): Spanned =
+    remember(text, query) { if (query.isBlank()) text else text.withHighlight(query) }
 
 private fun Spanned.withHighlight(query: String): Spanned {
     val result = SpannableString(this)
@@ -1190,6 +1408,7 @@ private fun rowOfOccurrence(rows: List<List<OfficeCell>>, occurrence: Int, query
 private val TEXT_SHOW_VELOCITY = 1600.dp
 private val PAGE_BREAK_SPACING = 24.dp
 private const val HIGHLIGHT_DEBOUNCE_MS = 150L
+private const val MERMAID_APPLY_DELAY_MS = 300L
 
 private const val LATEX_APPLY_BATCH = 8
 private val MARKDOWN_BASE_SP = MARKDOWN_BASE_TEXT_SP.sp

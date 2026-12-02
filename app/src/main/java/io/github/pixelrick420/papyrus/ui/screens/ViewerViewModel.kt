@@ -13,8 +13,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import io.github.pixelrick420.papyrus.MainApplication
 import io.github.pixelrick420.papyrus.R
 import io.github.pixelrick420.papyrus.data.AppSettings
@@ -37,7 +35,6 @@ import io.github.pixelrick420.papyrus.data.LocationKind
 import io.github.pixelrick420.papyrus.data.RestoreRequest
 import io.github.pixelrick420.papyrus.data.SafAccess
 import io.github.pixelrick420.papyrus.data.TextIndexState
-import io.github.pixelrick420.papyrus.data.ThumbnailResult
 import io.github.pixelrick420.papyrus.data.shareIntent
 import io.github.pixelrick420.papyrus.data.openRequired
 import io.github.pixelrick420.papyrus.tts.PdfTtsUnits
@@ -111,6 +108,12 @@ import io.github.pixelrick420.papyrus.ui.viewer.countOccurrences
 import io.github.pixelrick420.papyrus.ui.viewer.findBlockHits
 import io.github.pixelrick420.papyrus.ui.viewer.findChunkHits
 import io.github.pixelrick420.papyrus.ui.viewer.findMatchRanges
+import io.github.pixelrick420.papyrus.ui.viewer.MarkdownRenderDispatcher
+import io.github.pixelrick420.papyrus.ui.viewer.MarkdownViewState
+import io.github.pixelrick420.papyrus.viewer.MermaidResult
+import io.github.pixelrick420.papyrus.viewer.MermaidTextMeasurer
+import io.github.pixelrick420.papyrus.viewer.findMermaidFences
+import io.github.pixelrick420.papyrus.viewer.layoutMermaidFences
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import io.noties.markwon.Markwon
 import kotlinx.coroutines.CompletableDeferred
@@ -154,6 +157,9 @@ sealed interface ViewerContent {
         val text: Spanned,
         val encoding: TextEncoding? = null,
         val latexFactory: LatexSpanFactory? = null,
+        val viewState: MarkdownViewState<Spanned> = MarkdownViewState(),
+        /** The notice appended to a cut file, so folds never hide it. */
+        val truncationNotice: String? = null,
     ) : ViewerContent
 
     // [lexStates] say where each chunk's scan starts, so a block comment crossing a boundary still colours as one; [prose] marks running text, the only kind that hyphenates.
@@ -269,7 +275,6 @@ private fun List<Int>.firstIndexOf(value: Int): Int {
 data class ViewerUiState(
     val document: DocumentEntity? = null,
     val content: ViewerContent = ViewerContent.Loading,
-    val loadingThumbnail: ImageBitmap? = null,
     val find: FindState = FindState(),
     val arrival: ArrivalHighlight? = null,
     /** Raised instead of an error, so the content on screen survives the lost grant. */
@@ -401,6 +406,8 @@ class ViewerViewModel(
     /** Cancelled per reload, so a quick encoding pick and a settings toggle leave the later one on screen. */
     private var reloadJob: Job? = null
 
+    private var mermaidJob: Job? = null
+
     private val pageSources = PageSourceHolder { uri -> PdfPageTextSource(app, uri.toUri()) }
 
     /** The decrypted copy of a password-protected document; owned here so close deletes the plaintext. */
@@ -506,8 +513,6 @@ class ViewerViewModel(
             replaceContent(
                 ViewerUiState(
                     document = doc,
-                    loadingThumbnail = (app.thumbnailLoader.cachedResult(doc) as? ThumbnailResult.Image)
-                        ?.bitmap?.asImageBitmap(),
                     canSaveToLibrary = if (isCrashReport) false else doc.id < 0,
                     encodingOverride = encodingName,
                     restore = restore,
@@ -516,7 +521,7 @@ class ViewerViewModel(
             )
             repository.markOpened(doc.id)
             val content = loadContentSafely(doc)
-            _state.update { it.copy(content = content, loadingThumbnail = null) }
+            _state.update { it.copy(content = content) }
             if (content is ViewerContent.Slides) collectSlideIndex(content)
             loadSpeakableText(content, doc)
             loadPdfOutline()
@@ -787,10 +792,15 @@ class ViewerViewModel(
                 return@launch
             }
             // Counting the units reads every chunk, which for a large file is not for the main thread.
+            val diagrams = (content as? ViewerContent.Markdown)?.let { mermaidJob }
             val units = withContext(Dispatchers.IO) {
+                diagrams?.join()
                 when (content) {
                     is ViewerContent.PlainText -> TtsDocumentSource.unitsFromChunks(content.chunks) { ensureActive() }
-                    is ViewerContent.Markdown -> TtsDocumentSource.unitsFromMarkdown(content.text.toString())
+                    is ViewerContent.Markdown -> TtsDocumentSource.unitsFromMarkdown(
+                        content.text.toString(),
+                        skip = readyDiagramRanges(content),
+                    )
                     is ViewerContent.Office -> TtsDocumentSource.units(document.format, officeBlocks = content.blocks)
                     is ViewerContent.Slides -> TtsDocumentSource.unitsFromSlides(
                         content.slideTexts.mapIndexed { index, text -> if (index in content.hidden) "" else text }
@@ -909,6 +919,8 @@ class ViewerViewModel(
 
     @Suppress("TooGenericExceptionCaught", "SwallowedException")
     private suspend fun loadContentSafely(doc: DocumentEntity): ViewerContent = try {
+        mermaidJob?.cancel()
+        mermaidJob = null
         withContext(Dispatchers.IO) { loadContent(doc) }
     } catch (e: CancellationException) {
         throw e
@@ -960,6 +972,31 @@ class ViewerViewModel(
         return doc.copy(format = DocumentFormat.CSV)
     }
 
+    private fun readyDiagramRanges(content: ViewerContent.Markdown): List<IntRange> {
+        val fences = findMermaidFences(content.text)
+        val results = content.viewState.mermaidResults
+        return fences.indices.mapNotNull { index ->
+            if (results.getOrNull(index) is MermaidResult.Ready) fences[index].start until fences[index].end else null
+        }
+    }
+
+    private fun startMermaidLayout(content: ViewerContent.Markdown) {
+        val fences = findMermaidFences(content.text)
+        if (fences.isEmpty()) return
+        mermaidJob = viewModelScope.launch {
+            val ctx = currentCoroutineContext()
+            withContext(MarkdownRenderDispatcher) {
+                layoutMermaidFences(
+                    fences,
+                    MermaidTextMeasurer(),
+                    onProgress = { partial -> content.viewState.setMermaidResults(partial) },
+                    ensureActive = { ctx.ensureActive() },
+                )
+            }
+            ctx.ensureActive()
+        }
+    }
+
     private suspend fun loadContent(doc: DocumentEntity): ViewerContent {
         val uri = doc.uri.toUri()
         // Rows indexed before format sniffing may say UNKNOWN; a re-check beats a backfill.
@@ -982,16 +1019,20 @@ class ViewerViewModel(
                 val decoded = openStream(uri).use { readTextString(it, MAX_MARKDOWN_BYTES, forcedCharset(), StatisticalCharsetGuesser) }
                 // Footnotes move to a list at the end before anything else reads the text; the truncation notice goes after it.
                 val footnoted = MarkdownFootnotes.transform(decoded.text, app.getString(R.string.viewer_footnotes))
-                val source = if (decoded.truncated) footnoted + "\n\n" + app.getString(R.string.viewer_truncated) else footnoted
+                val notice = if (decoded.truncated) app.getString(R.string.viewer_truncated) else null
+                val source = if (notice == null) footnoted else footnoted + "\n\n" + notice
                 // Markwon renders synchronously; RaTeX spans are created asynchronously by LatexSpanFactory.
                 val renderResult = MarkdownRenderer.create(app, source)
-                ViewerContent.Markdown(
+                val markdown = ViewerContent.Markdown(
                     markwon = renderResult.markwon,
                     source = source,
                     text = renderResult.markwon.toMarkdown(source),
                     encoding = decoded.encoding,
                     latexFactory = renderResult.latexFactory,
+                    truncationNotice = notice,
                 )
+                startMermaidLayout(markdown)
+                markdown
             }
             DocumentFormat.TEXT, DocumentFormat.CODE -> {
                 val settings = app.settings.current
@@ -1381,7 +1422,7 @@ class ViewerViewModel(
             } catch (_: OutOfMemoryError) {
                 ViewerContent.Failed(UiText(R.string.viewer_error_too_large))
             }
-            _state.update { it.copy(content = content, loadingThumbnail = null) }
+            _state.update { it.copy(content = content) }
             if (content is ViewerContent.Slides) collectSlideIndex(content)
             loadSpeakableText(content, doc)
             loadPdfOutline()

@@ -27,8 +27,8 @@ The README is the landing page. This is the reference for behavior that needs ex
   where the engine reports timing, works with the screen off, pauses for calls/other audio/headphone unplug, and
   exposes play/pause, skip, lock, speed and stop. Long units are split at sentence bounds where possible, otherwise
   at whitespace or a hard cut, into utterances of at most `TtsUnitSplitter.MAX_UNIT_CHARS` (3,500). Office tables are
-  spoken row by row, engine rejection is shown as an error, and media controls show the document title. CSV has no
-  speech units.
+  spoken row by row, engine rejection is shown as an error, and media controls show the document title. Markdown read
+  aloud skips the source of a ready diagram and speaks the rest of a closed section. CSV has no speech units.
 - **Text chunks** show a blank placeholder while loading and "Couldn't read this part. Tap to retry." on failure.
 - **PDF page sizes** load lazily: page one sets the initial layout, then the rest arrive in chunks.
 - **Links**: `http`, `https`, `mailto`, `tel` and PDF internal links. PDF links are labelled keyboard/TalkBack stops;
@@ -40,8 +40,18 @@ The README is the landing page. This is the reference for behavior that needs ex
 
 - **PowerPoint**: text, tables, shapes, pictures and charts (bar, column, line, area, scatter, pie, doughnut, radar,
   bubble, combo, stock), SmartArt node text, WordArt, vertical text, effects and embedded fonts.
-- **Markdown**: tables, task lists, `$$...$$` maths, autolinks, colored fences, `data:` images and a Footnotes list with
-  jumping markers.
+- **Markdown**: tables with padded cells, borders, shaded header and alternating rows; six heading colours in each
+  light, dark and colour-blind palette; foldable sections; task lists; `$$...$$` maths; autolinks; colored fences;
+  `data:` images; and a Footnotes list with jumping markers.
+- **Markdown sections**: tap a heading to hide its content, leaving a chip with the hidden line count. A second tap
+  restores it. A double tap remains a zoom gesture. Find, bookmarks, library search arrivals, footnotes and read aloud
+  open a closed section when the target is inside it; find puts the folds back when the query closes. Fold state is in
+  memory for the open document only.
+- **Mermaid diagrams**: a ready `mermaid` fence replaces its code block with a native drawing on a light canvas. Ten
+  types are supported: flowchart, sequence, class, state, entity relationship, Gantt, pie, mindmap, git graph and
+  timeline. Small diagrams fit to the text width; larger ones leave the code block until you tap the card. A tap opens
+  a full-screen viewer with pinch zoom, pan, **Close diagram** and **Show source**/**Hide source**. An unsupported,
+  oversized or failed fence stays an ordinary code block with its source unchanged.
 - **DOC/DOCX/ODT/EPUB**: outlined where the format provides headings; EPUB cover is the thumbnail.
 - Per-format gaps are in [LIMITATIONS.md](LIMITATIONS.md).
 

@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /** The app's blue, `primary` in *both* schemes, so the same blue shows in light and dark. */
@@ -150,6 +152,8 @@ private val ColorblindDarkColors: ColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF3A3A3A),
 )
 
+val LocalColorblindMode = compositionLocalOf { false }
+
 @Composable
 fun PapyrusTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -162,8 +166,10 @@ fun PapyrusTheme(
         colorblindMode -> ColorblindColors
         else -> LightColors
     }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content,
-    )
+    CompositionLocalProvider(LocalColorblindMode provides colorblindMode) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content,
+        )
+    }
 }

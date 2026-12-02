@@ -10,7 +10,11 @@ checked by hand with the script below.
 - State changes are announced: selected rows read as checked; row actions read "Select" or "Deselect", not "Open".
 - A search excerpt is one text node; highlight spans do not split it.
 - Sheet titles and headings in EPUB, DOCX, ODT and Markdown are headings; alt text is read where present, and
-  unlabeled images are skipped.
+  unlabeled images are skipped. A foldable Markdown heading reads "expanded" or "collapsed", offers Expand/Collapse
+  and Click actions, and announces the hidden line count when closed. Hidden headings leave the node tree.
+- A ready Mermaid diagram is one clickable image stop labelled with its `accTitle`/`accDescr` when present, otherwise
+  with "Diagram" and up to 12 distinct visible labels, clipped to 240 characters. A tap opens the full-screen viewer,
+  whose Close, Show source and Hide source controls are labelled stops. Diagrams inside closed sections are not exposed.
 - A slide is one stop: "Slide 3 of 24", title as heading, text in reading order, then picture/chart alt text.
   Decorative shapes are skipped and hidden slides announce "Hidden".
 - Find match counters are polite live regions ("2 of 7"); PDF links are labelled stops ("Link", "Open link"), while
@@ -53,9 +57,12 @@ Enable TalkBack and walk each screen with the screen curtain on.
   library PDFs; a page without a text layer says so. Stored highlights are "Note: …" stops with "Open note"; their
   sheets have a counter, Save and Delete highlight. PDF page text reads "Page 3." then the page text. Form fields are
   one stop each with label, page, value and state. Headings and described images in Markdown/EPUB/DOCX/ODT are their
-  own stops. Open errors name unsupported, protected, damaged or moved/deleted files and offer "Pick file".
+  own stops. In Markdown, collapse and expand a heading, confirm the hidden line count, then open a diagram and use
+  Close and Show source/Hide source. Open errors name unsupported, protected, damaged or moved/deleted files and
+  offer "Pick file".
 - **Read aloud:** play/pause reads "Play" or "Pause"; skip, stop and lock are labelled; speed reads "Speed 1.5×,
-  button". The bar appears only for selectable text; Android 13+ asks once to show the playback notification.
+  button". The bar appears only for selectable text; Android 13+ asks once to show the playback notification. In
+  Markdown, read through a closed section and a diagram; the diagram's source is skipped.
 - **Slides:** one stop per slide with number, title, text, table cells and alt text; decorative shapes are silent and
   hidden slides end with "Hidden". Speaker notes are not read.
 - **Focus order:** Home starts at the "Papyrus" heading, then Settings, search, sort, rows and add-files. Selection
