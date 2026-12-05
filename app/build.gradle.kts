@@ -222,6 +222,9 @@ detekt {
 // That task gets its own config: the AST "unused" rules produce false positives when AGP's BuildConfig is unresolved.
 tasks.matching { it.name == "detektDebug" }.configureEach {
     if (this is dev.detekt.gradle.Detekt) {
+        // detekt 2.0.0-alpha.7 reads the KSP output dir during type resolution; without this
+        // Gradle 9's validation fails on the undeclared task dependency.
+        dependsOn("kspDebugKotlin")
         config.setFrom(rootProject.file("config/detekt/detekt-type-resolution.yml"))
         baseline.set(rootProject.file("config/detekt/baseline.xml"))
     }

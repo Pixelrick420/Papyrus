@@ -643,11 +643,10 @@ class ViewerViewModel(
 
     private fun collectSlideIndex(slides: ViewerContent.Slides) {
         val source = slides.source as SlidePageSource
-        val initial = source.textIndex
         slideIndexJob?.cancel()
         slideIndexJob = viewModelScope.launch {
             source.textIndexFlow.collect { index ->
-                if (index === initial || index.pages.isEmpty()) return@collect
+                if (index.pages.isEmpty()) return@collect
                 _state.update { current ->
                     val shown = current.content as? ViewerContent.Slides ?: return@update current
                     if (shown.source !== source) return@update current
