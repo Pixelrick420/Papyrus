@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
 import zipfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -145,7 +144,6 @@ def survey(corpus_dir: Path) -> Counts:
 
 
 def ranked_rows(counts: Counts) -> list[tuple[str, int, str]]:
-    n = counts.decks or 1
     rows = [
         ("Charts", counts.charts, "M5"),
         ("SmartArt (cached drawings)", counts.smartart, "M5"),
