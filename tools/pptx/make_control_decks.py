@@ -51,7 +51,7 @@ def main(argv):
     line_cases = line_spacing_cases(metrics)
     para_cases = paragraph_spacing_cases(metrics)
     build(out, "C-LNSP", [(case, PROSE) for case in line_cases])
-    build(out, "C-PARA", [(case, paragraphs) for case in para_cases])
+    build(out, "C-PARA", [(case, PARAGRAPHS) for case in para_cases])
     return 0
 
 
@@ -73,7 +73,7 @@ def paragraph_spacing_cases(metrics):
             cases.append(case(f"{slug(font)}-18-{key}{value}", font, 18, {key: value}, metrics, paragraphs=PARAGRAPHS))
         for size in EMPTY_SIZES:
             cases.append(
-                case(f"{slug(font)}-18-empty-{size}", font, 18, {}, metrics, paragraphs=PROSE, emptySize=size)
+                case(f"{slug(font)}-18-empty-{size}", font, 18, {}, metrics, paragraphs=PARAGRAPHS, emptySize=size)
             )
     return cases
 
@@ -108,7 +108,7 @@ def build(out, deck, cases):
         else:
             fill_prose(frame, content, entry)
         manifest["cases"].append(dict(published(entry), slide=number))
-    (out / f"{deck}.pptx").save(out / f"{deck}.pptx")
+    presentation.save(out / f"{deck}.pptx")
     (out / f"{deck}.cases.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"{deck}: {len(manifest['cases'])} slides")
 
@@ -144,9 +144,18 @@ def apply_spacing(paragraph, entry):
         if key.startswith("lnSpc"):
             paragraph.line_spacing = value / 100 if key == "lnSpcPct" else Pt(value)
         elif key.startswith("spcBef"):
-            paragraph.space_before = value / 100 if key == "spcBefPct" else Pt(value)
+            apply_paragraph_spacing(paragraph, "spcBef", key, value)
         elif key.startswith("spcAft"):
-            paragraph.space_after = value / 100 if key == "spcAftPct" else Pt(value)
+            apply_paragraph_spacing(paragraph, "spcAft", key, value)
+
+
+def apply_paragraph_spacing(paragraph, tag, key, value):
+    # space_before/space_after take points only, so percentages go through spcPct in oxml
+    spacing = getattr(paragraph._p.get_or_add_pPr(), f"get_or_add_{tag}")()
+    if key.endswith("Pct"):
+        spacing.set_spcPct(value / 100)
+    else:
+        spacing.set_spcPts(Pt(value))
 
 
 def slug(family):
