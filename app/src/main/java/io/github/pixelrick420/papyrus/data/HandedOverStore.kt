@@ -4,7 +4,7 @@ package io.github.pixelrick420.papyrus.data
 // Every access takes the lock (opens arrive on IO threads); past [capacity] the least recently used entry goes.
 internal class HandedOverStore<T>(
     private val capacity: Int = DEFAULT_CAPACITY,
-    firstId: Long = FIRST_ID,
+    private val firstId: Long = FIRST_ID,
 ) {
 
     // Access order, so a document being read stays while ones opened and forgotten age out.
@@ -31,7 +31,7 @@ internal class HandedOverStore<T>(
     @Synchronized
     fun restore(id: Long, entry: T): Boolean {
         if (entries.containsKey(id)) return true
-        if (id >= FIRST_ID) return false
+        if (id >= firstId) return false
         entries[id] = entry
         if (id < nextId) nextId = id
         trim()

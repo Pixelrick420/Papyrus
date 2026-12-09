@@ -110,6 +110,16 @@ class HandedOverStoreTest {
     }
 
     @Test
+    fun `restore uses the store's own first id`() {
+        val store = HandedOverStore<String>(firstId = -100L)
+
+        assertEquals(false, store.restore(-100L, "boundary"))
+        assertEquals(false, store.restore(-50L, "above"))
+        assertEquals(true, store.restore(-101L, "below"))
+        assertEquals("below", store[-101L])
+    }
+
+    @Test
     fun `setting replaces an entry and stores one that aged out again`() {
         val store = HandedOverStore<String>(capacity = 1)
         val first = store.add { "first" }
