@@ -1,6 +1,7 @@
 package io.github.pixelrick420.papyrus.data
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import io.github.pixelrick420.papyrus.viewer.PrettyPrint
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,6 +127,7 @@ class SettingsRepository(context: Context) {
     }
 
     // Clearing the file alone leaves values this process already read in place.
+    @VisibleForTesting // Emulator suite uses this to reset process-held state between runs.
     fun resetToDefaults() {
         val promptShown = notificationPromptShown()
         prefs.edit { clear() }
