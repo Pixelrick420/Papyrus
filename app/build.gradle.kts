@@ -135,6 +135,12 @@ kotlin {
 }
 
 dependencies {
+    constraints {
+        implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
+        implementation("org.bouncycastle:bcpkix-jdk15to18:1.87")
+        implementation("org.bouncycastle:bcutil-jdk15to18:1.87")
+    }
+
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation(libs.androidx.core.ktx)
