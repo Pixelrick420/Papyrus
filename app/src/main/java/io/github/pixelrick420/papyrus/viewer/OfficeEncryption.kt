@@ -154,8 +154,18 @@ object OfficeEncryption {
         if (secretKey.size != agile.keyBits / 8) throw IOException("invalid key size")
 
         val packageSize = cfb.streamSize(ENCRYPTED_PACKAGE) ?: throw IOException("EncryptedPackage not found")
+        val integrity = integrityFor(agile, secretKey)
         cfb.openReader(ENCRYPTED_PACKAGE).use { reader ->
-            decryptPackage(reader, packageSize, secretKey, agile.keyDataSalt, agile.keyDataHashName ?: agile.hashName, target, ensureActive)
+            decryptPackage(
+                reader,
+                packageSize,
+                secretKey,
+                agile.keyDataSalt,
+                agile.keyDataHashName ?: agile.hashName,
+                integrity,
+                target,
+                ensureActive,
+            )
         }
     }
 
@@ -181,12 +191,14 @@ object OfficeEncryption {
         key: ByteArray,
         keyDataSalt: ByteArray,
         hashName: String,
+        integrity: Integrity?,
         target: File,
         ensureActive: () -> Unit,
     ) {
         val header = reader.read(0, PACKAGE_SIZE_HEADER)
         val totalSize = u32(header, 0) or (u32(header, 4) shl 32)
         if (totalSize < 0 || totalSize > packageSize) throw IOException("invalid package size")
+        integrity?.feed(header)
         val md = MessageDigest.getInstance(jcaHash(hashName))
         target.outputStream().buffered().use { out ->
             var offset = PACKAGE_SIZE_HEADER.toLong()
@@ -198,6 +210,7 @@ object OfficeEncryption {
                 if (available <= 0) throw IOException("truncated encrypted package")
                 val chunkSize = minOf(SEGMENT_LENGTH.toLong(), available).toInt()
                 val cipherText = reader.read(offset, chunkSize)
+                integrity?.feed(cipherText)
                 md.reset()
                 val iv = md.digest(keyDataSalt + le32(segment)).copyOf(IV_LENGTH)
                 val plain = aesCbcDecrypt(cipherText, key, iv)
@@ -207,7 +220,42 @@ object OfficeEncryption {
                 offset += chunkSize
                 segment++
             }
+            // A conforming stream ends on its last ciphertext block; anything beyond it is still MAC input.
+            if (integrity != null) {
+                var trailing = packageSize - offset
+                while (trailing > 0) {
+                    val size = minOf(SEGMENT_LENGTH.toLong(), trailing).toInt()
+                    integrity.feed(reader.read(offset, size))
+                    offset += size
+                    trailing -= size
+                }
+            }
         }
+        integrity?.verify()
+    }
+
+    /** The agile dataIntegrity MAC covers the whole EncryptedPackage stream, size header included. */
+    private class Integrity(private val mac: Mac, private val expected: ByteArray) {
+        fun feed(bytes: ByteArray) {
+            mac.update(bytes)
+        }
+
+        fun verify() {
+            if (!mac.doFinal().contentEquals(expected)) throw IOException("integrity check failed")
+        }
+    }
+
+    private fun integrityFor(agile: AgileInfo, secretKey: ByteArray): Integrity? {
+        val encryptedKey = agile.encryptedHmacKey?.takeIf { it.isNotEmpty() } ?: return null
+        val encryptedValue = agile.encryptedHmacValue?.takeIf { it.isNotEmpty() } ?: return null
+        val hashName = agile.keyDataHashName ?: agile.hashName
+        val md = MessageDigest.getInstance(jcaHash(hashName))
+        fun iv(blockKey: ByteArray) = md.digest(agile.keyDataSalt + blockKey).copyOf(IV_LENGTH)
+        val key = aesCbcDecrypt(encryptedKey, secretKey, iv(BLOCK_KEY_HMAC_KEY)).copyOf(md.digestLength)
+        val expected = aesCbcDecrypt(encryptedValue, secretKey, iv(BLOCK_KEY_HMAC_VALUE)).copyOf(md.digestLength)
+        val mac = Mac.getInstance("Hmac" + jcaHash(hashName).replace("-", ""))
+        mac.init(SecretKeySpec(key, mac.algorithm))
+        return Integrity(mac, expected)
     }
 
     private class AgileInfo {
@@ -220,6 +268,8 @@ object OfficeEncryption {
         var encryptedVerifierHashInput = ByteArray(0)
         var encryptedVerifierHashValue = ByteArray(0)
         var encryptedKeyValue = ByteArray(0)
+        var encryptedHmacKey: ByteArray? = null
+        var encryptedHmacValue: ByteArray? = null
     }
 
     private fun parseAgile(xml: ByteArray, newParserFactory: () -> XmlPullParser): AgileInfo {
@@ -242,6 +292,10 @@ object OfficeEncryption {
                         info.encryptedVerifierHashInput = decodeBase64(attr(parser, "encryptedVerifierHashInput"))
                         info.encryptedVerifierHashValue = decodeBase64(attr(parser, "encryptedVerifierHashValue"))
                         info.encryptedKeyValue = decodeBase64(attr(parser, "encryptedKeyValue"))
+                    }
+                    "dataIntegrity" -> {
+                        info.encryptedHmacKey = decodeBase64Nullable(attr(parser, "encryptedHmacKey"))
+                        info.encryptedHmacValue = decodeBase64Nullable(attr(parser, "encryptedHmacValue"))
                     }
                     else -> Unit
                 }
@@ -730,6 +784,8 @@ private const val AES_BLOCK = 16
 private val BLOCK_KEY_VERIFIER_HASH_INPUT = byteArrayOf(0xFE.toByte(), 0xA7.toByte(), 0xD2.toByte(), 0x76, 0x3B, 0x4B, 0x9E.toByte(), 0x79)
 private val BLOCK_KEY_VERIFIER_HASH_VALUE = byteArrayOf(0xD7.toByte(), 0xAA.toByte(), 0x0F, 0x6D, 0x30, 0x61, 0x34, 0x4E)
 private val BLOCK_KEY_ENCRYPTED_VALUE = byteArrayOf(0x14, 0x6E, 0x0B, 0xE7.toByte(), 0xAB.toByte(), 0xAC.toByte(), 0xD0.toByte(), 0xD6.toByte())
+private val BLOCK_KEY_HMAC_KEY = byteArrayOf(0x5F, 0xB2.toByte(), 0xAD.toByte(), 0x01, 0x0C, 0xB9.toByte(), 0xE1.toByte(), 0xF6.toByte())
+private val BLOCK_KEY_HMAC_VALUE = byteArrayOf(0xA0.toByte(), 0x67, 0x7F, 0x02, 0xB2.toByte(), 0x2C, 0x84.toByte(), 0x33)
 
 private const val ODF_MANIFEST = "META-INF/manifest.xml"
 private const val ODF_MIMETYPE = "mimetype"

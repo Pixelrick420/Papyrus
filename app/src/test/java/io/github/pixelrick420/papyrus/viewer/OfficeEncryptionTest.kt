@@ -315,6 +315,11 @@ class OfficeEncryptionTest {
         )
     }
 
+    private fun agileWithHmacValue(value: ByteArray): ByteArray = agileWithEncryptionInfo { xml ->
+        check("encryptedHmacValue=" in xml) { "fixture lost its integrity hash" }
+        xml.replace(Regex("""encryptedHmacValue="[^"]*""""), """encryptedHmacValue="${Base64.getEncoder().encodeToString(value)}"""")
+    }
+
     private fun odfWithManifestLast(): ByteArray {
         val entries = ArrayList<Pair<String, ByteArray>>()
         ZipInputStream(ByteArrayInputStream(resource("odf12-encrypted.b64"))).use { zip ->
@@ -439,6 +444,33 @@ class OfficeEncryptionTest {
     fun `an encryption info with line-wrapped base64 values still decrypts`() {
         val bytes = agileWithEncryptionInfo(::wrapBase64Attributes)
         val target = temp.newFile("wrapped-info.docx")
+
+        OfficeEncryption.decrypt(OfficeFixtures.streamFactory(bytes), "secret123", target, OfficeFixtures::parser)
+
+        assertTrue(extractedText(target, DocumentFormat.DOCX).contains("Interop secret paragraph."))
+    }
+
+    @Test
+    fun `an agile docx with a mismatched integrity hash is rejected`() {
+        val bytes = agileWithHmacValue(ByteArray(64) { 1 })
+        val target = temp.newFile("tampered.docx")
+
+        val failure = runCatching {
+            OfficeEncryption.decrypt(OfficeFixtures.streamFactory(bytes), "secret123", target, OfficeFixtures::parser)
+        }.exceptionOrNull()
+
+        assertEquals("integrity check failed", failure?.message)
+        assertFalse("the password was right, so this is corruption", failure is DocumentPasswordException)
+        assertFalse(target.exists())
+    }
+
+    @Test
+    fun `an agile docx without an integrity element still decrypts`() {
+        val bytes = agileWithEncryptionInfo { xml ->
+            check("<dataIntegrity " in xml) { "fixture lost its integrity element" }
+            xml.replace(Regex("""\s*<dataIntegrity[^>]*/>"""), "")
+        }
+        val target = temp.newFile("no-integrity.docx")
 
         OfficeEncryption.decrypt(OfficeFixtures.streamFactory(bytes), "secret123", target, OfficeFixtures::parser)
 
