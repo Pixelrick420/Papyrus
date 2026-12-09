@@ -36,4 +36,24 @@ class IntentToDocumentUriTest {
         assertNull(intentToDocumentUri(Intent.ACTION_SEND_MULTIPLE, null, "content://host/doc.pdf"))
         assertNull(intentToDocumentUri(null, "content://host/doc.pdf", "content://host/doc.pdf"))
     }
+
+    @Test
+    fun `own file provider uri is refused`() {
+        assertNull(
+            intentToDocumentUri(
+                Intent.ACTION_VIEW,
+                "content://io.github.pixelrick420.papyrus.fileprovider/imports/doc.pdf",
+                null,
+                "io.github.pixelrick420.papyrus.fileprovider",
+            ),
+        )
+        assertNull(
+            intentToDocumentUri(
+                Intent.ACTION_SEND,
+                null,
+                "content://io.github.pixelrick420.papyrus.fileprovider/crash-reports/report.txt",
+                "io.github.pixelrick420.papyrus.fileprovider",
+            ),
+        )
+    }
 }

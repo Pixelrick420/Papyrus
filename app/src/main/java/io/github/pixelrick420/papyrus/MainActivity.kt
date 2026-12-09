@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.pixelrick420.papyrus.data.DocumentRepository
 import io.github.pixelrick420.papyrus.ui.navigation.PapyrusNavGraph
 import io.github.pixelrick420.papyrus.ui.theme.PapyrusTheme
 import kotlin.coroutines.cancellation.CancellationException
@@ -104,6 +105,7 @@ class MainActivity : ComponentActivity() {
             intent.action,
             intent.data?.toString(),
             stream?.toString(),
+            "$packageName${DocumentRepository.FILE_PROVIDER_SUFFIX}",
         )?.toUri()
     }
 
