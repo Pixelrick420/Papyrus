@@ -722,11 +722,9 @@ object OfficeEncryption {
         }
         openStream().use { input ->
             BoundedZipInputStream(input).use { zip ->
-                val first = zip.nextEntry ?: return null
-                if (first.name == OOXML_CONTENT_TYPES) return null
-                if (first.name == name) return readBounded(zip, max)
                 while (true) {
                     val entry = zip.nextEntry ?: return null
+                    if (entry.name == OOXML_CONTENT_TYPES) return null
                     if (entry.name == name) return readBounded(zip, max)
                 }
             }

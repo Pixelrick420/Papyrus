@@ -745,6 +745,17 @@ class OfficeEncryptionTest {
     }
 
     @Test
+    fun `an ooxml marker after the first entry still keeps a later odf manifest from prompting`() {
+        val marked = withFirstZipEntry(unsupportedOdf(), "[Content_Types].xml", "<Types/>".toByteArray())
+        val bytes = withFirstZipEntry(marked, "word/document.xml", "<document/>".toByteArray())
+
+        assertEquals(
+            OfficeEncryption.Party.NOT_ENCRYPTED,
+            OfficeEncryption.status(OfficeFixtures.streamFactory(bytes), OfficeFixtures::parser),
+        )
+    }
+
+    @Test
     fun `a supplied length skips the probing open`() {
         val bytes = resource("agile-encrypted.b64")
         val probed = CountingOpens(bytes)
