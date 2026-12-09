@@ -199,8 +199,8 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
         tts.setSpeechRate(pendingRate)
         pendingSpeak?.let { (text, id) ->
             pendingSpeak = null
-            val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
-            if (result == TextToSpeech.ERROR) {
+            val speakResult = tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), id)
+            if (speakResult == TextToSpeech.ERROR) {
                 scope.launch { controller?.onUtteranceError(id, getString(R.string.tts_error_speech)) }
             }
         }
