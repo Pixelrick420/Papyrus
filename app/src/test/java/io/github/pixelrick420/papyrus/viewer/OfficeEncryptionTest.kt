@@ -277,6 +277,44 @@ class OfficeEncryptionTest {
         }
     }
 
+    private fun odfWithWrappedBase64(): ByteArray {
+        val content = OfficeFixtures.odtContent("<text:p>wrapped base64</text:p>").toByteArray()
+        val bytes = encryptedOdf(listOf(EncPart("content.xml", rawDeflate(content))))
+        return rewriteOdfManifest(bytes) { manifest ->
+            check("manifest:checksum=" in manifest) { "fixture lost its checksum" }
+            wrapBase64Attributes(manifest)
+        }
+    }
+
+    private fun odfWithMalformedChecksum(): ByteArray {
+        val content = OfficeFixtures.odtContent("<text:p>malformed checksum</text:p>").toByteArray()
+        val bytes = encryptedOdf(listOf(EncPart("content.xml", rawDeflate(content))))
+        return rewriteOdfManifest(bytes) { manifest ->
+            check("manifest:checksum=" in manifest) { "fixture lost its checksum" }
+            manifest.replace(Regex("""manifest:checksum="[^"]*""""), """manifest:checksum="not base64!"""")
+        }
+    }
+
+    private fun wrapBase64Attributes(xml: String): String = xml.replace(
+        Regex("""((?:saltValue|salt|checksum|initialisation-vector|encryptedVerifierHashInput|encryptedVerifierHashValue|encryptedKeyValue|encryptedHmacKey|encryptedHmacValue)=")([^"]*)(")"""),
+    ) { match ->
+        match.groupValues[1] + match.groupValues[2].chunked(8).joinToString("\n") + match.groupValues[3]
+    }
+
+    private fun agileWithEncryptionInfo(transform: (String) -> String): ByteArray {
+        val bytes = resource("agile-encrypted.b64")
+        val cfb = CompoundFile(DocFixtures.streamFactory(bytes), bytes.size.toLong())
+        val info = cfb.read("EncryptionInfo", 0, checkNotNull(cfb.streamSize("EncryptionInfo")).toInt())
+        val packageSize = checkNotNull(cfb.streamSize("EncryptedPackage")).toInt()
+        val xml = transform(info.copyOfRange(8, info.size).toString(Charsets.UTF_8)).toByteArray(Charsets.UTF_8)
+        return DocFixtures.compound(
+            mapOf(
+                "EncryptionInfo" to info.copyOf(8) + xml,
+                "EncryptedPackage" to cfb.read("EncryptedPackage", 0, packageSize),
+            ),
+        )
+    }
+
     private fun odfWithManifestLast(): ByteArray {
         val entries = ArrayList<Pair<String, ByteArray>>()
         ZipInputStream(ByteArrayInputStream(resource("odf12-encrypted.b64"))).use { zip ->
@@ -398,6 +436,16 @@ class OfficeEncryptionTest {
     }
 
     @Test
+    fun `an encryption info with line-wrapped base64 values still decrypts`() {
+        val bytes = agileWithEncryptionInfo(::wrapBase64Attributes)
+        val target = temp.newFile("wrapped-info.docx")
+
+        OfficeEncryption.decrypt(OfficeFixtures.streamFactory(bytes), "secret123", target, OfficeFixtures::parser)
+
+        assertTrue(extractedText(target, DocumentFormat.DOCX).contains("Interop secret paragraph."))
+    }
+
+    @Test
     fun `an odf 1_2 cbc document is reported as password protected`() {
         val bytes = resource("odf12-encrypted.b64")
         assertEquals(OfficeEncryption.Party.PASSWORD, OfficeEncryption.status(OfficeFixtures.streamFactory(bytes), OfficeFixtures::parser))
@@ -478,6 +526,31 @@ class OfficeEncryptionTest {
         )
 
         assertTrue(extractedText(target, DocumentFormat.ODT).contains("unknown checksum"))
+    }
+
+    @Test
+    fun `a manifest with line-wrapped base64 values still decrypts`() {
+        val target = temp.newFile("wrapped-base64.odt")
+
+        OfficeEncryption.decrypt(OfficeFixtures.streamFactory(odfWithWrappedBase64()), "secret123", target, OfficeFixtures::parser)
+
+        assertTrue(extractedText(target, DocumentFormat.ODT).contains("wrapped base64"))
+    }
+
+    @Test
+    fun `a malformed manifest checksum is a corrupt document, not a crash`() {
+        val failure = runCatching {
+            OfficeEncryption.decrypt(
+                OfficeFixtures.streamFactory(odfWithMalformedChecksum()),
+                "secret123",
+                temp.newFile("malformed.odt"),
+                OfficeFixtures::parser,
+            )
+        }.exceptionOrNull()
+
+        assertTrue("got $failure", failure is IOException)
+        assertFalse(failure is DocumentPasswordException)
+        assertEquals("invalid encrypted document", failure?.message)
     }
 
     @Test

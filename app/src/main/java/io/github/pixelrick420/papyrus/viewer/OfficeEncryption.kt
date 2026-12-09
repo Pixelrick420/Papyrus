@@ -100,6 +100,12 @@ object OfficeEncryption {
                 else -> throw IOException("unsupported encryption")
             }
             completed = true
+        } catch (expected: XmlPullParserException) {
+            throw IOException("invalid encrypted document")
+        } catch (expected: GeneralSecurityException) {
+            throw IOException("invalid encrypted document")
+        } catch (expected: IllegalArgumentException) {
+            throw IOException("invalid encrypted document")
         } finally {
             if (!completed) target.delete()
         }
@@ -678,7 +684,8 @@ object OfficeEncryption {
 
     private fun decodeBase64(value: String?): ByteArray = decodeBase64Nullable(value) ?: ByteArray(0)
 
-    private fun decodeBase64Nullable(value: String?): ByteArray? = value?.let { Base64.getDecoder().decode(it) }
+    private fun decodeBase64Nullable(value: String?): ByteArray? =
+        value?.let { Base64.getDecoder().decode(it.filterNot(Char::isWhitespace)) }
 
     private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
 
