@@ -798,6 +798,22 @@ class OfficeEncryptionTest {
     }
 
     @Test
+    fun `a truncated deflate stream is reported as corrupt`() {
+        val content = OfficeFixtures.odtContent("<text:p>cut</text:p>").toByteArray()
+        val truncated = rawDeflate(content).copyOfRange(0, 5)
+        val bytes = encryptedOdf(listOf(EncPart("content.xml", truncated)))
+        val target = temp.newFile("truncated.odt")
+
+        val failure = runCatching {
+            OfficeEncryption.decrypt(OfficeFixtures.streamFactory(bytes), "secret123", target, OfficeFixtures::parser)
+        }.exceptionOrNull()
+
+        assertTrue("got $failure", failure is IOException)
+        assertEquals("invalid deflate stream", failure?.message)
+        assertFalse(target.exists())
+    }
+
+    @Test
     fun `a highly compressible encrypted entry decrypts within the cap`() {
         val text = "x".repeat(1024 * 1024)
         val content = OfficeFixtures.odtContent("<text:p>$text</text:p>").toByteArray()

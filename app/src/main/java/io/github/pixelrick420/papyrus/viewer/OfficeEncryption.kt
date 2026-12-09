@@ -618,18 +618,18 @@ object OfficeEncryption {
 
     /** ODF compresses with raw RFC 1951 deflate; a stray zlib wrapper from another producer is retried. */
     private fun inflate(data: ByteArray, out: OutputStream) {
-        val nowrap = try {
-            inflateStream(data, nowrap = true, DISCARD)
-            true
+        val nowrapGuess = !hasZlibHeader(data)
+        val counting = CountingOutput(out)
+        try {
+            inflateStream(data, nowrap = nowrapGuess, counting)
         } catch (_: DataFormatException) {
+            if (counting.written > 0) throw InvalidDeflateException()
             try {
-                inflateStream(data, nowrap = false, DISCARD)
-                false
-            } catch (expected: DataFormatException) {
+                inflateStream(data, nowrap = !nowrapGuess, out)
+            } catch (_: DataFormatException) {
                 throw InvalidDeflateException()
             }
         }
-        inflateStream(data, nowrap, out)
     }
 
     private fun inflateStream(data: ByteArray, nowrap: Boolean, out: OutputStream) {
@@ -650,9 +650,26 @@ object OfficeEncryption {
         }
     }
 
-    private val DISCARD = object : OutputStream() {
-        override fun write(b: Int) = Unit
-        override fun write(b: ByteArray, off: Int, len: Int) = Unit
+    private fun hasZlibHeader(data: ByteArray): Boolean {
+        if (data.size < 2) return false
+        val cmf = data[0].toInt() and 0xFF
+        val flg = data[1].toInt() and 0xFF
+        return cmf and 0x0F == 8 && (cmf * 256 + flg) % 31 == 0
+    }
+
+    private class CountingOutput(private val delegate: OutputStream) : OutputStream() {
+        var written: Long = 0L
+            private set
+
+        override fun write(b: Int) {
+            delegate.write(b)
+            written++
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            delegate.write(b, off, len)
+            written += len
+        }
     }
 
     private fun unpad(data: ByteArray): ByteArray {
