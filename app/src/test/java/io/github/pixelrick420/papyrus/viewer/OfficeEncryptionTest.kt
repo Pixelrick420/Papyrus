@@ -236,6 +236,47 @@ class OfficeEncryptionTest {
         return out.toByteArray()
     }
 
+    private fun rewriteOdfManifest(source: ByteArray, transform: (String) -> String): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipInputStream(ByteArrayInputStream(source)).use { zip ->
+            ZipOutputStream(out).use { rewritten ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val data = zip.readBytes()
+                    rewritten.putNextEntry(ZipEntry(entry.name))
+                    if (entry.name == "META-INF/manifest.xml") {
+                        rewritten.write(transform(data.toString(Charsets.UTF_8)).toByteArray())
+                    } else {
+                        rewritten.write(data)
+                    }
+                    rewritten.closeEntry()
+                }
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun odfWithoutChecksum(): ByteArray {
+        val content = OfficeFixtures.odtContent("<text:p>no checksum</text:p>").toByteArray()
+        val bytes = encryptedOdf(listOf(EncPart("content.xml", rawDeflate(content))))
+        return rewriteOdfManifest(bytes) { manifest ->
+            check("manifest:checksum=" in manifest) { "fixture lost its checksum" }
+            manifest.replace(Regex(" manifest:checksum=\"[^\"]*\""), "")
+        }
+    }
+
+    private fun odfWithUnknownChecksumType(): ByteArray {
+        val content = OfficeFixtures.odtContent("<text:p>unknown checksum</text:p>").toByteArray()
+        val bytes = encryptedOdf(listOf(EncPart("content.xml", rawDeflate(content))))
+        return rewriteOdfManifest(bytes) { manifest ->
+            check("manifest:checksum-type=" in manifest) { "fixture lost its checksum type" }
+            manifest.replace(
+                Regex("manifest:checksum-type=\"[^\"]*\""),
+                "manifest:checksum-type=\"urn:example:no-such-checksum\"",
+            )
+        }
+    }
+
     private fun odfWithManifestLast(): ByteArray {
         val entries = ArrayList<Pair<String, ByteArray>>()
         ZipInputStream(ByteArrayInputStream(resource("odf12-encrypted.b64"))).use { zip ->
@@ -386,6 +427,57 @@ class OfficeEncryptionTest {
 
         assertTrue(threw)
         assertFalse(target.exists())
+    }
+
+    @Test
+    fun `a wrong password on an odf entry with no checksum is a password error`() {
+        val failure = runCatching {
+            OfficeEncryption.decrypt(
+                OfficeFixtures.streamFactory(odfWithoutChecksum()),
+                "guess",
+                temp.newFile("no-checksum-wrong.odt"),
+                OfficeFixtures::parser,
+            )
+        }.exceptionOrNull()
+
+        assertTrue("got $failure", failure is DocumentPasswordException)
+    }
+
+    @Test
+    fun `an odf entry with no checksum still decrypts with the right password`() {
+        val target = temp.newFile("no-checksum-right.odt")
+
+        OfficeEncryption.decrypt(OfficeFixtures.streamFactory(odfWithoutChecksum()), "secret123", target, OfficeFixtures::parser)
+
+        assertTrue(extractedText(target, DocumentFormat.ODT).contains("no checksum"))
+    }
+
+    @Test
+    fun `a wrong password on an odf entry with an unknown checksum type is a password error`() {
+        val failure = runCatching {
+            OfficeEncryption.decrypt(
+                OfficeFixtures.streamFactory(odfWithUnknownChecksumType()),
+                "guess",
+                temp.newFile("unknown-checksum-wrong.odt"),
+                OfficeFixtures::parser,
+            )
+        }.exceptionOrNull()
+
+        assertTrue("got $failure", failure is DocumentPasswordException)
+    }
+
+    @Test
+    fun `an odf entry with an unknown checksum type still decrypts with the right password`() {
+        val target = temp.newFile("unknown-checksum-right.odt")
+
+        OfficeEncryption.decrypt(
+            OfficeFixtures.streamFactory(odfWithUnknownChecksumType()),
+            "secret123",
+            target,
+            OfficeFixtures::parser,
+        )
+
+        assertTrue(extractedText(target, DocumentFormat.ODT).contains("unknown checksum"))
     }
 
     @Test

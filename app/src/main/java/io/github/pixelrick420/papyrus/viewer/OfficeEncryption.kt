@@ -26,6 +26,8 @@ import javax.crypto.spec.SecretKeySpec
 
 class DocumentPasswordException : IOException("Password-protected document")
 
+private class InvalidDeflateException : IOException("invalid deflate stream")
+
 internal fun localSourceFile(uri: String): File? = runCatching {
     val parsed = URI.create(uri)
     if (parsed.scheme != "file") return@runCatching null
@@ -364,8 +366,14 @@ object OfficeEncryption {
         if (data.size % AES_BLOCK != 0) throw IOException("invalid encrypted entry")
         val decrypted = aesCbcDecrypt(data, deriver.keyFor(encryption), encryption.iv)
         val compressed = unpad(decrypted)
-        verifyOdfChecksum(compressed, encryption)
-        inflate(compressed, out)
+        val verified = verifyOdfChecksum(compressed, encryption)
+        try {
+            inflate(compressed, out)
+        } catch (failure: InvalidDeflateException) {
+            // Without a checksum, a wrong password and a corrupt stream are indistinguishable.
+            if (!verified) throw DocumentPasswordException()
+            throw failure
+        }
     }
 
     private fun startKey(password: String, name: String?): ByteArray {
@@ -377,16 +385,17 @@ object OfficeEncryption {
         }
     }
 
-    private fun verifyOdfChecksum(compressed: ByteArray, encryption: OdfEncryption) {
-        val expected = encryption.checksum
-        if (expected == null) return
+    // True only when the manifest supplied a checksum this code can check.
+    private fun verifyOdfChecksum(compressed: ByteArray, encryption: OdfEncryption): Boolean {
+        val expected = encryption.checksum ?: return false
         val digest = when {
-            encryption.checksumType == null -> return
+            encryption.checksumType == null -> return false
             encryption.checksumType.contains("sha256", ignoreCase = true) -> sha256(compressed.copyOf(minOf(CHECKSUM_BYTES, compressed.size)))
             encryption.checksumType.contains("sha1", ignoreCase = true) -> sha1(compressed.copyOf(minOf(CHECKSUM_BYTES, compressed.size)))
-            else -> return
+            else -> return false
         }
         if (!digest.contentEquals(expected)) throw DocumentPasswordException()
+        return true
     }
 
     private fun supportedOdf(enc: OdfEncryption): Boolean =
@@ -557,7 +566,7 @@ object OfficeEncryption {
                 inflateStream(data, nowrap = false, DISCARD)
                 false
             } catch (expected: DataFormatException) {
-                throw IOException("invalid deflate stream")
+                throw InvalidDeflateException()
             }
         }
         inflateStream(data, nowrap, out)
