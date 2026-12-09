@@ -61,7 +61,7 @@ enum class PdfEncryption {
             }
 
         // The `/Encrypt` trailer can sit at the end, near the start (linearized), or in a PDF 1.5 xref stream, so the whole stream is scanned in fixed chunks.
-        // A failed scan is not evidence of encryption; the renderer still opens the file.
+        // A failed or over-limit scan is not evidence of encryption; the renderer still opens the file and reports a locked one.
         internal fun mentionsEncryption(openStream: () -> InputStream, scanLimit: Long = MAX_SCAN_BYTES): Boolean =
             openStream().use { mentionsEncryption(it, scanLimit) }
 
@@ -87,7 +87,7 @@ enum class PdfEncryption {
                 val filled = carried + read
                 if (indexOf(buffer, filled, token) >= 0) return true
                 scanned += read
-                if (scanned > scanLimit) return true
+                if (scanned > scanLimit) return false
                 carried = minOf(keep, filled)
                 System.arraycopy(buffer, filled - carried, buffer, 0, carried)
             }

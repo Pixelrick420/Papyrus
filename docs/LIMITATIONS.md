@@ -26,6 +26,7 @@
 ## PDF
 
 - Outlines are skipped above 128 MB (`MAX_OUTLINE_FILE_BYTES` in `ViewerViewModel.kt`); a cached outline still shows.
+- Encryption is detected in the first 512 MB (`MAX_SCAN_BYTES` in `PdfEncryption.kt`); a larger file skips the unlock flow.
 - Form fields need Android 15 (API 35) or Android 12+ with PDF SDK extension 13+; writing highlights into a saved copy
   needs extension 18+ or API 37+. Elsewhere text, find and selection fall back to PDFBox. XFA cannot be filled,
   signatures cannot be signed, and field count is capped.

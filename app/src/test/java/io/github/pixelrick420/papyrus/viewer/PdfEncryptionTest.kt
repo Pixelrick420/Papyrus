@@ -258,9 +258,9 @@ class PdfEncryptionTest {
     }
 
     @Test
-    fun `a scan past its limit defers to the authoritative check instead of guessing`() {
+    fun `a scan past its limit does not guess that the file is encrypted`() {
         val filler = ByteArray(200_000) { 'x'.code.toByte() }
-        assertTrue(PdfEncryption.mentionsEncryption(factory(filler), scanLimit = 100_000))
+        assertFalse(PdfEncryption.mentionsEncryption(factory(filler), scanLimit = 100_000))
     }
 
     @Test
