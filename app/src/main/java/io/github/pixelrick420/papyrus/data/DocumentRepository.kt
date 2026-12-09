@@ -194,12 +194,14 @@ class DocumentRepository(
     suspend fun getById(id: Long): DocumentEntity? =
         crashReports[id] ?: if (id < 0) handedOver[id] else dao.getById(id)
 
-    // A provider can replace a file behind the same URI: refresh the size the cache comparisons rely on.
+    // A provider can replace a file behind the same URI: refresh the size the cache comparisons rely on,
+    // and requeue the text when the edit time moved even though the size did not.
     suspend fun markOpened(id: Long) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val row = dao.getById(id)
-        val size = if (row == null) 0L else SafStorage.queryMetadata(context, row.uri.toUri()).sizeBytes
-        if (size > 0 && size != row?.sizeBytes) dao.touchWithSize(id, now, size) else dao.touch(id, now)
+        val row = dao.getById(id) ?: return@withContext
+        val size = SafStorage.queryMetadata(context, row.uri.toUri()).sizeBytes
+        if (size > 0 && size != row.sizeBytes) dao.touchWithSize(id, now, size) else dao.touch(id, now)
+        requeueTextIfModified(searchDao, id, sourceModified(row))
     }
 
     suspend fun updateFormat(id: Long, format: DocumentFormat) = dao.updateFormat(id, format)
@@ -445,4 +447,11 @@ internal fun completeIndexedRepoint(
 ) {
     markIndexed()
     release()
+}
+
+// A provider can replace a file behind the same URI without changing its size, so the edit time is the only signal.
+internal suspend fun requeueTextIfModified(searchDao: SearchDao, id: Long, currentModified: Long) {
+    val stored = searchDao.textSourceModified(id) ?: return
+    if (stored == 0L || currentModified <= 0L || currentModified == stored) return
+    searchDao.markTextStale(id)
 }

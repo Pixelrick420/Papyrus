@@ -68,6 +68,14 @@ interface SearchDao {
     @Query("SELECT COALESCE(failureCount, 0) FROM document_text WHERE rowid = :id")
     suspend fun failureCount(id: Long): Int
 
+    // Null means the document has no text row; 0 means no modified time was recorded.
+    @Query("SELECT sourceModified FROM document_text WHERE rowid = :id")
+    suspend fun textSourceModified(id: Long): Long?
+
+    // A version below the current one sends the row back to [pending].
+    @Query("UPDATE document_text SET indexVersion = 0 WHERE rowid = :id")
+    suspend fun markTextStale(id: Long)
+
     // Reads only the summary columns, never the text.
     @Query("SELECT state, charCount, sourceSize FROM document_text WHERE rowid = :id")
     fun observeTextSummary(id: Long): Flow<List<TextSummaryRow>>

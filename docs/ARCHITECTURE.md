@@ -63,11 +63,12 @@ are no longer written.
   `TOO_LARGE` and DRM-protected files.
 - At or below `SearchIndexer.EAGER_MAX_BYTES`, text is read at once, even while a document is open or battery saver is
   on. The **Search inside documents** switch still applies. Larger files pause while reading or under battery saver.
-- Opening a library document refreshes its recorded size and modified time from the provider, so an external edit is
-  detected on the next indexing pass. A document changes when its recorded size differs (a size of 0 means the provider
-  did not report one), or when the provider reports a different modified time for a row that already has one recorded
-  (`sourceModified != 0`); rows without a recorded time are left alone. The indexer checks
-  the modified time via `textCacheModified`, which queries the provider for metadata only; it does not read the
+- Opening a library document refreshes its recorded size from the provider. It also compares the provider's modified
+  time with the text row's recorded `sourceModified`; a difference re-queues that document, so an external same-size
+  edit is found. A document changes when its recorded size differs (a size of 0 means the provider did not report one),
+  or when the provider reports a different modified time for a row that already has one recorded (`sourceModified != 0`);
+  rows without a recorded time are left alone. Once per process the indexer also walks the indexed rows and checks
+  their modified times via `textCacheModified`, which queries the provider for metadata only; it does not read the
   document bytes.
 - Queries split on anything that is not a letter, number or Unicode mark. Only the first few terms are kept; a
   one-character term is dropped when a longer one exists. Terms are quoted for FTS4, then 2+ character terms match

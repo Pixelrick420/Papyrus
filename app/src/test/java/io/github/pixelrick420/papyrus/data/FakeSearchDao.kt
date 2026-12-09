@@ -67,6 +67,15 @@ internal class FakeSearchDao : SearchDao {
     override suspend fun failureCount(id: Long): Int =
         written.lastOrNull { it.documentId == id }?.failureCount ?: 0
 
+    val textModified = mutableMapOf<Long, Long>()
+    val staleTextIds = mutableListOf<Long>()
+
+    override suspend fun textSourceModified(id: Long): Long? = textModified[id]
+
+    override suspend fun markTextStale(id: Long) {
+        staleTextIds += id
+    }
+
     override suspend fun replaceIfExists(row: DocumentTextEntity): Boolean {
         if (existingIds?.contains(row.documentId) == false) return false
         deleteText(row.documentId)
