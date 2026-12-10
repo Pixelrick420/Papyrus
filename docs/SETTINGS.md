@@ -22,7 +22,7 @@ Labels match the app; each entry gives its startup default.
 - **Search inside documents**: on by default; builds a background text index. Small files are immediate, larger files
   pause while reading or under battery saver; off stops new indexing but keeps existing matches
   ([ARCHITECTURE.md](ARCHITECTURE.md#content-search)).
-- **Crash Reports**: no setting; lists, opens read-only or deletes local ACRA JSON reports.
+- **Crash Reports**: no setting; lists, opens read-only, shares or deletes local ACRA JSON reports.
 - **About**: no setting; shows version, release notes, source, Apache 2.0 license and privacy policy.
 
 Limits: [LIMITATIONS.md](LIMITATIONS.md). Features: [FEATURES.md](FEATURES.md).
