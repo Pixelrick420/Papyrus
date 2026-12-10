@@ -1,10 +1,10 @@
 name: codeql
 
 # Replaces GitHub's "default setup" for code scanning. Default setup can only autobuild, which runs a bare
-# `./gradlew assemble` on a clean runner. This project needs Android platform 37, build-tools 36.0.0 and the
-# pinned NDK installed first (see build.yml), so autobuild always failed. Here java-kotlin is built manually
-# after the same SDK setup. Default setup must be switched off in the repository settings, because GitHub
-# rejects uploads from an advanced workflow while it is enabled.
+# `./gradlew assemble` on a clean runner. This project needs Android platform 37, the build-tools version pinned
+# in `.github/actions/setup-android/action.yml` and the pinned NDK installed first (see build.yml), so autobuild
+# always failed. Here java-kotlin is built manually after the same SDK setup. Default setup must be switched off
+# in the repository settings, because GitHub rejects uploads from an advanced workflow while it is enabled.
 
 on:
   push:

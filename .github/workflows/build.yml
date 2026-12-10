@@ -253,6 +253,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Set up Android SDK and NDK
+        id: android
         uses: ./.github/actions/setup-android
 
       - name: Unit tests
@@ -299,7 +300,7 @@ jobs:
       - name: Verify signatures
         run: |
           set -euo pipefail
-          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          build_tools="$ANDROID_HOME/build-tools/${{ steps.android.outputs.build-tools-version }}"
           count=0
           for apk in app/build/outputs/apk/release/*.apk; do
             echo "::group::$apk"

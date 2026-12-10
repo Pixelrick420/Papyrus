@@ -124,7 +124,7 @@ Needs Android 8.0 or newer. No Play Services, no network permission, no account.
 
 ## Development
 
-Needs JDK 17 and the Android SDK with platform 37, build-tools 36.0.0 and NDK 28.2.13676358 installed (see `app/build.gradle.kts` and `.github/actions/setup-android/action.yml`).
+Needs JDK 17 and the Android SDK with platform 37, the build-tools version pinned in `.github/actions/setup-android/action.yml` and NDK 28.2.13676358 installed (see `app/build.gradle.kts`).
 
 | Task                            | What it does                                     |
 | ------------------------------- | ------------------------------------------------ |

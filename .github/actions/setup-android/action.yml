@@ -10,6 +10,15 @@ inputs:
     description: Replace the runner's stale cmdline-tools/latest link with the copy setup-android installed.
     required: false
     default: 'false'
+  build-tools-version:
+    description: Android SDK build-tools version to install.
+    required: false
+    default: '36.0.0'
+
+outputs:
+  build-tools-version:
+    description: The Android SDK build-tools version that was installed.
+    value: ${{ steps.build-tools.outputs.version }}
 
 runs:
   using: composite
@@ -43,14 +52,20 @@ runs:
           ln -s "$active" "$tools/latest"
         fi
 
+    - name: Resolve build-tools version
+      id: build-tools
+      shell: bash
+      run: echo "version=${{ inputs.build-tools-version }}" >> "$GITHUB_OUTPUT"
+
     - name: Install SDK packages
       env:
         NDK_VERSION: ${{ steps.ndk.outputs.version }}
+        BUILD_TOOLS_VERSION: ${{ steps.build-tools.outputs.version }}
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
       shell: bash
       run: |
         set -euo pipefail
-        android sdk install platform-tools build-tools/36.0.0
+        android sdk install platform-tools "build-tools/$BUILD_TOOLS_VERSION"
         android sdk install "ndk/$NDK_VERSION"
         android sdk install platforms/android-37
         if [ -n "$EXTRA_PACKAGES" ]; then
