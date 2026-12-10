@@ -38,7 +38,7 @@ Issues and pull requests are welcome.
 
 ## Build tooling review notes
 
-- Versions were reviewed as one set (AGP 9.5.2, Compose compiler 2.4.21, KSP 2.3.14, detekt 2.0.0-alpha.6 against androidx-core 1.16.0, activity 1.10.1, lifecycle 2.9.0). None was changed without a full build: the Kotlin/KSP and AGP/Gradle couplings must be verified together in a dedicated dependency PR.
+- Versions were reviewed as one set (AGP 9.5.3, Compose compiler 2.4.21, KSP 2.3.14, detekt 2.0.0-alpha.7 against androidx-core 1.16.0, activity 1.10.1, lifecycle 2.9.0). None was changed without a full build: the Kotlin/KSP and AGP/Gradle couplings must be verified together in a dedicated dependency PR.
 - The configuration cache runs with Gradle's default fail-on-problem mode; warning mode and the integrity-check flag are intentionally not set.
 
 ## Android Recents

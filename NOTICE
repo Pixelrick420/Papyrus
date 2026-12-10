@@ -23,7 +23,7 @@ The following third-party software is included in Papyrus. Each component is
 made available under its own license; those licenses, not the Apache License,
 govern the component itself.
 
-1. io.github.erweixin:ratex-android:0.1.15
+1. io.github.erweixin:ratex-android:0.1.16
    License: MIT
    Bundled component: yes
    Used for $$...$$ LaTeX math rendering in Markdown documents; block and inline formulas both render,
