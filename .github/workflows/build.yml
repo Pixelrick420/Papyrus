@@ -199,6 +199,52 @@ jobs:
           done
           echo "$GITHUB_REF_NAME is verified on a green main commit: $sha"
 
+      - name: Assert the tag matches versionName
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          actual=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          echo "tag=$tag versionName=$actual"
+          if ! [[ "$actual" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::versionName $actual must have the form X.Y.Z (breaking.feature.fix)"
+            exit 1
+          fi
+          if [ "$tag" != "$actual" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $actual in app/build.gradle.kts"
+            exit 1
+          fi
+
+      # versionCode is the only value releases are ordered by, so a repeat ships an indistinguishable artifact.
+      - name: Assert versionCode increased
+        run: |
+          set -euo pipefail
+          current=$(grep -om1 -P 'versionCode\s*=\s*\K\d+' app/build.gradle.kts)
+          # A read loop, not `git tag | grep | head -1`: SIGPIPE would exit 141 under pipefail.
+          previous_tag=""
+          while read -r candidate; do
+            if [ "$candidate" != "$GITHUB_REF_NAME" ]; then
+              previous_tag="$candidate"
+              break
+            fi
+          done < <(git tag --list 'v*' --sort=-v:refname)
+          if [ -z "$previous_tag" ]; then
+            echo "No earlier v* tag to compare against; skipping the versionCode check."
+            exit 0
+          fi
+          previous=$(git show "$previous_tag:app/build.gradle.kts" \
+            | grep -om1 -P 'versionCode\s*=\s*\K\d+' || true)
+          echo "tag=$GITHUB_REF_NAME versionCode=$current previous=$previous_tag:$previous"
+          if [ -z "$current" ] || [ -z "$previous" ]; then
+            echo "::error::Could not read a versionCode from this build or from $previous_tag."
+            exit 1
+          fi
+          if [ "$current" -le "$previous" ]; then
+            echo "::error::versionCode $current must be greater than $previous (from $previous_tag)."
+            echo "Android orders releases by versionCode alone, so an unchanged value ships an"
+            echo "artifact the OS cannot tell apart from the release it is replacing."
+            exit 1
+          fi
+
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -270,52 +316,6 @@ jobs:
           done
           echo "Verified $count signed APK(s)"
           test "$count" -eq 3
-
-      - name: Assert the tag matches versionName
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
-          actual=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
-          echo "tag=$tag versionName=$actual"
-          if ! [[ "$actual" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::versionName $actual must have the form X.Y.Z (breaking.feature.fix)"
-            exit 1
-          fi
-          if [ "$tag" != "$actual" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $actual in app/build.gradle.kts"
-            exit 1
-          fi
-
-      # versionCode is the only value releases are ordered by, so a repeat ships an indistinguishable artifact.
-      - name: Assert versionCode increased
-        run: |
-          set -euo pipefail
-          current=$(grep -om1 -P 'versionCode\s*=\s*\K\d+' app/build.gradle.kts)
-          # A read loop, not `git tag | grep | head -1`: SIGPIPE would exit 141 under pipefail.
-          previous_tag=""
-          while read -r candidate; do
-            if [ "$candidate" != "$GITHUB_REF_NAME" ]; then
-              previous_tag="$candidate"
-              break
-            fi
-          done < <(git tag --list 'v*' --sort=-v:refname)
-          if [ -z "$previous_tag" ]; then
-            echo "No earlier v* tag to compare against; skipping the versionCode check."
-            exit 0
-          fi
-          previous=$(git show "$previous_tag:app/build.gradle.kts" \
-            | grep -om1 -P 'versionCode\s*=\s*\K\d+' || true)
-          echo "tag=$GITHUB_REF_NAME versionCode=$current previous=$previous_tag:$previous"
-          if [ -z "$current" ] || [ -z "$previous" ]; then
-            echo "::error::Could not read a versionCode from this build or from $previous_tag."
-            exit 1
-          fi
-          if [ "$current" -le "$previous" ]; then
-            echo "::error::versionCode $current must be greater than $previous (from $previous_tag)."
-            echo "Android orders releases by versionCode alone, so an unchanged value ships an"
-            echo "artifact the OS cannot tell apart from the release it is replacing."
-            exit 1
-          fi
 
       # The fastlane changelog doubles as the release body; without one, fall back to generated notes.
       - name: Resolve release notes
