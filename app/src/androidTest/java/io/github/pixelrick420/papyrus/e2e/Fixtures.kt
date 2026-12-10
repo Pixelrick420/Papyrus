@@ -38,7 +38,7 @@ internal object Fixtures {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val uri = Uri.Builder()
             .scheme("content")
-            .authority("${context.packageName}.fileprovider")
+            .authority("${context.packageName}.testfileprovider")
             .appendPath("imports")
             .appendPath(FOLDER)
             .appendPath(name)
