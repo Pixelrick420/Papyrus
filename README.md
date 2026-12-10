@@ -136,7 +136,8 @@ Needs JDK 17 and the Android SDK with platform 37, the build-tools version pinne
 Both install tasks use the universal APK. `installLocalRelease` signs a throwaway copy with the local debug keystore,
 because the `release` build type is unsigned unless all four `PAPYRUS_*` signing properties are supplied. The build
 fails outright if any configuration resolves a Google Play Services, Firebase, ML Kit, Play or data-transport
-dependency, so F-Droid compliance is enforced rather than documented.
+dependency, so F-Droid compliance is enforced rather than documented. The two `installLocal*` tasks call the SDK's
+`adb` and `apksigner` by their Unix names and read `~/.android/debug.keystore`, so they need a Unix host.
 
 CI, tag and release steps are defined in `.github/workflows/build.yml`; signing properties are described in
 `app/build.gradle.kts`.
