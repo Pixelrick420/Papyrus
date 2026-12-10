@@ -3,7 +3,7 @@
 
     <application>
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".e2e.TestFileProvider"
             android:authorities="${applicationId}.testfileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
