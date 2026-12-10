@@ -1,8 +1,7 @@
 Papyrus 2.2 improves Markdown reading.
 
-- Markdown headings use six clear colours in the light, dark and colour-blind palettes
-- Tables get borders, padded cells and shaded header and alternating rows
-- Tap a heading to fold its section; find, bookmarks, footnotes and read aloud open a closed section when needed
-- Supported Mermaid diagrams draw offline and open in a full-screen viewer; other fences stay as source code
-- LaTeX fixes stop one bad formula from disabling the rest, and zoom updates rendered formulas correctly
-- Markdown tables render off the main thread, and image decoding is bounded
+- Coloured headings in light, dark and colour-blind palettes
+- Tables with borders, padding and shaded rows
+- Tap a heading to fold its section; find, bookmarks and read aloud follow
+- Mermaid diagrams render offline and open full screen; other fences stay as code
+- LaTeX and image rendering fixes
