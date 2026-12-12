@@ -1,0 +1,12 @@
+Papyrus 2.2.1 bug fixes.
+
+- Handed-over files open more reliably
+- Removed files no longer break bookmarks or highlights
+- Encrypted Office files catch wrong passwords and tampering
+- Damaged files and images fail safely
+- Large PDFs and ODF files open faster
+- Saving a PDF copy overwrites cleanly
+- Read aloud survives irregular text chunks
+- EPUB images keep their proportions
+- Pretty print skips oversized files
+- Same-size external edits are reindexed
