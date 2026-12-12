@@ -3,36 +3,52 @@
 
   const screenshots = [
     {
-      src: '/screenshots/1-library.webp',
-      alt: 'The Papyrus library screen with search, sort and filter, and starred files',
+      src: '/screenshots/home.webp',
+      alt: 'The Papyrus library screen',
     },
     {
-      src: '/screenshots/2-pdf-viewer.webp',
+      src: '/screenshots/filter.webp',
+      alt: 'The sort and filter sheet with a file-type filter applied',
+    },
+    {
+      src: '/screenshots/search.webp',
+      alt: 'Search across the library for the word moon',
+    },
+    {
+      src: '/screenshots/pdf.webp',
       alt: 'A PDF open in the viewer with zoom, links, outline and go to page',
     },
     {
-      src: '/screenshots/3-epub-reader.webp',
-      alt: 'An EPUB book open as a reflowed page with its outline',
+      src: '/screenshots/md.webp',
+      alt: 'A Markdown document with headings, a table, a checklist and code',
     },
     {
-      src: '/screenshots/4-tts-controls.webp',
-      alt: 'Read aloud controls with sentence and word highlighting',
-    },
-    {
-      src: '/screenshots/5-annotations.webp',
-      alt: 'PDF text highlighted with a note attached',
-    },
-    {
-      src: '/screenshots/6-search.webp',
+      src: '/screenshots/find.webp',
       alt: 'Find in file with the current match highlighted',
     },
     {
-      src: '/screenshots/7-settings.webp',
-      alt: 'The Papyrus settings screen',
+      src: '/screenshots/tts.webp',
+      alt: 'Read aloud with sentence and word highlighting',
     },
     {
-      src: '/screenshots/8-office-viewer.webp',
-      alt: 'A Word document open with headings, lists, tables and images',
+      src: '/screenshots/info.webp',
+      alt: 'The file info sheet showing name, format, size and content URI',
+    },
+    {
+      src: '/screenshots/slides.webp',
+      alt: 'A PowerPoint presentation open in the viewer',
+    },
+    {
+      src: '/screenshots/diagram.webp',
+      alt: 'A Mermaid flowchart and a formula in a Markdown document',
+    },
+    {
+      src: '/screenshots/table.webp',
+      alt: 'A CSV file shown as a table with a bold header row',
+    },
+    {
+      src: '/screenshots/settings.webp',
+      alt: 'The Papyrus settings screen with appearance options',
     },
   ];
 </script>

@@ -39,6 +39,12 @@
     <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/info.png" width="190" loading="lazy" alt="The file info sheet"><br><sub><b>File info</b><br>name, format, size, URI</sub></td>
     <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/search.png" width="190" loading="lazy" alt="Search"><br><sub><b>Search</b><br>full-text content search</sub></td>
   </tr>
+  <tr>
+    <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/slides.png" width="190" loading="lazy" alt="A PowerPoint presentation open in the viewer"><br><sub><b>Slides</b><br>PowerPoint, text, shapes, colour</sub></td>
+    <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/diagram.png" width="190" loading="lazy" alt="A Mermaid flowchart and a formula in a Markdown document"><br><sub><b>Diagram</b><br>Mermaid flowcharts &amp; maths</sub></td>
+    <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/table.png" width="190" loading="lazy" alt="A CSV file shown as a table with a bold header row"><br><sub><b>Table</b><br>CSV/TSV, bold header, wrapping</sub></td>
+    <td align="center" valign="top"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/settings.png" width="190" loading="lazy" alt="The Papyrus settings screen with appearance options"><br><sub><b>Settings</b><br>theme, night mode, text</sub></td>
+  </tr>
 </table>
 
 ## Formats
