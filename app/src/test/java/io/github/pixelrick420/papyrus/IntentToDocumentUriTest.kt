@@ -56,4 +56,28 @@ class IntentToDocumentUriTest {
             ),
         )
     }
+
+    @Test
+    fun `a percent-encoded own authority is still refused`() {
+        assertNull(
+            intentToDocumentUri(
+                Intent.ACTION_VIEW,
+                "content://io.github.pixelrick420.papyrus%2Efileprovider/imports/doc.pdf",
+                null,
+                "io.github.pixelrick420.papyrus.fileprovider",
+            ),
+        )
+    }
+
+    @Test
+    fun `userinfo before the own authority does not bypass the block`() {
+        assertNull(
+            intentToDocumentUri(
+                Intent.ACTION_VIEW,
+                "content://evil@io.github.pixelrick420.papyrus.fileprovider/imports/doc.pdf",
+                null,
+                "io.github.pixelrick420.papyrus.fileprovider",
+            ),
+        )
+    }
 }

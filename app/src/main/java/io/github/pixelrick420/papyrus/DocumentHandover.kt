@@ -19,5 +19,35 @@ fun intentToDocumentUri(
     return candidate
 }
 
-private fun authorityOf(uri: String): String? =
-    uri.substringAfter("://", missingDelimiterValue = "").substringBefore('/').ifEmpty { null }
+private fun authorityOf(uri: String): String? {
+    val afterScheme = uri.substringAfter(':', missingDelimiterValue = "")
+    if (!afterScheme.startsWith("//")) return null
+    val authority = afterScheme.substring(2)
+        .substringBefore('/')
+        .substringBefore('?')
+        .substringBefore('#')
+    // A raw '@' is the userinfo separator; drop it before decoding so an encoded '@' stays in the host.
+    val host = authority.substringAfterLast('@')
+    return percentDecode(host).ifEmpty { null }
+}
+
+// URLDecoder would turn '+' into a space, which an authority may legitimately contain.
+private fun percentDecode(value: String): String {
+    if ('%' !in value) return value
+    val out = StringBuilder(value.length)
+    var i = 0
+    while (i < value.length) {
+        if (value[i] == '%' && i + 2 < value.length) {
+            val high = value[i + 1].digitToIntOrNull(16)
+            val low = value[i + 2].digitToIntOrNull(16)
+            if (high != null && low != null) {
+                out.append(((high shl 4) or low).toChar())
+                i += 3
+                continue
+            }
+        }
+        out.append(value[i])
+        i++
+    }
+    return out.toString()
+}

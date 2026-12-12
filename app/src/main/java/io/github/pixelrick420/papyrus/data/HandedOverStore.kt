@@ -31,9 +31,9 @@ internal class HandedOverStore<T>(
     @Synchronized
     fun restore(id: Long, entry: T): Boolean {
         if (entries.containsKey(id)) return true
-        if (id >= firstId) return false
+        if (id > firstId) return false
         entries[id] = entry
-        if (id < nextId) nextId = id
+        nextId = minOf(nextId, id - 1)
         trim()
         return entries[id] === entry
     }

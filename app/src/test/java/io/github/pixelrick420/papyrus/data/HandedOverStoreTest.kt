@@ -104,7 +104,6 @@ class HandedOverStoreTest {
     fun `restore rejects ids outside the handover range`() {
         val store = HandedOverStore<String>()
 
-        assertEquals(false, store.restore(HandedOverStore.FIRST_ID, "nope"))
         assertEquals(false, store.restore(0L, "nope"))
         assertNull(store[0L])
     }
@@ -113,10 +112,23 @@ class HandedOverStoreTest {
     fun `restore uses the store's own first id`() {
         val store = HandedOverStore<String>(firstId = -100L)
 
-        assertEquals(false, store.restore(-100L, "boundary"))
-        assertEquals(false, store.restore(-50L, "above"))
+        assertEquals(true, store.restore(-100L, "boundary"))
+        assertEquals("boundary", store[-100L])
+        assertEquals(false, store.restore(-99L, "above"))
+        assertNull(store[-99L])
         assertEquals(true, store.restore(-101L, "below"))
         assertEquals("below", store[-101L])
+    }
+
+    @Test
+    fun `a restored id is never handed out again by add`() {
+        val store = HandedOverStore<String>()
+
+        assertEquals(true, store.restore(-5L, "restored"))
+
+        assertEquals(-6L, store.add { "new" })
+        assertEquals("restored", store[-5L])
+        assertEquals("new", store[-6L])
     }
 
     @Test
