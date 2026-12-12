@@ -340,6 +340,16 @@ class ArchiveRobustnessTest {
     }
 
     @Test
+    fun `a document body with a plain doctype still opens`() {
+        val body = """<?xml version="1.0"?><!DOCTYPE w:document>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body><w:p><w:r><w:t>kept</w:t></w:r></w:p></w:body>
+            </w:document>""".trimIndent()
+
+        assertEquals(listOf("kept"), texts(office(OfficeFixtures.docx(body), DocumentFormat.DOCX)))
+    }
+
+    @Test
     fun `an entity expansion bomb is not expanded`() {
         val laughs = buildString {
             append("<?xml version=\"1.0\"?><!DOCTYPE lolz [<!ENTITY lol \"lol\">")

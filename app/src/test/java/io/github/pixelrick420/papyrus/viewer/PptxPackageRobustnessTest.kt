@@ -67,6 +67,34 @@ class PptxPackageRobustnessTest {
     }
 
     @Test
+    fun `a losslessly compressed bmp is kept as media, not refused as a bomb`() {
+        val dir = temp.newFolder("lossless")
+        val deck = pptx {
+            layout("Blank")
+            slide { rel("rId2", REL_IMAGE, "../media/flat.bmp") }
+        }.withPart("ppt/media/flat.bmp", ByteArray(2_000_000))
+
+        val pkg = read(deck, dir)
+
+        assertEquals(setOf("ppt/media/flat.bmp"), pkg.mediaNames)
+        assertEquals(0, pkg.mediaDropped)
+    }
+
+    @Test
+    fun `a bomb in a picture is dropped and the deck still opens`() {
+        val dir = temp.newFolder("bomb-media")
+        val deck = pptx {
+            layout("Blank")
+            slide { rel("rId2", REL_IMAGE, "../media/flat.png") }
+        }.withPart("ppt/media/flat.png", ByteArray(2_000_000))
+
+        val pkg = read(deck, dir)
+
+        assertTrue(pkg.mediaNames.isEmpty())
+        assertEquals(1, pkg.mediaDropped)
+    }
+
+    @Test
     fun `a deck with a large unused media entry opens`() {
         val bytes = withEntries("ppt/media/video.mp4" to noise(2_000_000))
         val limits = PptxLimits(maxEntryBytes = 1L * 1024 * 1024, maxTotalBytes = 1L * 1024 * 1024)

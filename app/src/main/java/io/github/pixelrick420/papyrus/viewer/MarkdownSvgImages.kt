@@ -2,6 +2,7 @@ package io.github.pixelrick420.papyrus.viewer
 
 import android.net.Uri
 import android.util.Xml
+import io.github.pixelrick420.papyrus.viewer.pptx.configureXmlParser
 import io.github.pixelrick420.papyrus.viewer.svg.SvgDataUri
 import io.github.pixelrick420.papyrus.viewer.svg.SvgRaster
 import io.github.pixelrick420.papyrus.viewer.svg.renderSvgDataUri
@@ -30,9 +31,6 @@ internal class SvgDataUriSchemeHandler(
 
 private fun drawOnPlatform(raw: String): ByteArray? = renderSvgDataUri(raw, ::platformParser, SvgRaster)
 
-/** Namespaces stay in the raw name, as for an EPUB; DOCTYPE processing stays off, so nothing is ever fetched. */
+/** Namespaces stay in the raw name, as for an EPUB; the shared setup keeps DOCTYPE processing off. */
 private fun platformParser(stream: InputStream): XmlPullParser =
-    Xml.newPullParser().apply {
-        setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        setInput(stream, null)
-    }
+    configureXmlParser(Xml.newPullParser(), namespaces = false).apply { setInput(stream, null) }

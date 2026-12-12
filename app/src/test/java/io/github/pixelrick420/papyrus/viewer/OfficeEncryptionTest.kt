@@ -379,6 +379,41 @@ class OfficeEncryptionTest {
     }
 
     @Test
+    fun `a manifest with a plain doctype still reads`() {
+        val manifest = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE manifest:manifest>
+            <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
+              <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+            </manifest:manifest>
+        """.trimIndent().toByteArray()
+        val bytes = OfficeFixtures.odt(OfficeFixtures.odtContent("<text:p>plain</text:p>"), extra = mapOf("META-INF/manifest.xml" to manifest))
+
+        assertEquals(OfficeEncryption.Party.NOT_ENCRYPTED, OfficeEncryption.status(OfficeFixtures.streamFactory(bytes), OfficeFixtures::parser))
+    }
+
+    @Test(timeout = 2_000)
+    fun `an entity that a manifest declares is not expanded`() {
+        val laughs = buildString {
+            append("""<?xml version="1.0"?><!DOCTYPE manifest:manifest [<!ENTITY lol "lol">""")
+            var previous = "lol"
+            for (level in 1..9) {
+                append("""<!ENTITY lol$level "${"&$previous;".repeat(10)}">""")
+                previous = "lol$level"
+            }
+            append(
+                """]><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">""" +
+                    """<manifest:file-entry manifest:full-path="&$previous;" manifest:media-type="text/xml"/>""" +
+                    "</manifest:manifest>",
+            )
+        }.toByteArray()
+        val bytes = OfficeFixtures.odt(OfficeFixtures.odtContent("<text:p>plain</text:p>"), extra = mapOf("META-INF/manifest.xml" to laughs))
+
+        // The parser may reject the unresolved entity or ignore the doctype; either way it never expands into a password.
+        assertFalse(OfficeEncryption.isEncrypted(OfficeFixtures.streamFactory(bytes), OfficeFixtures::parser))
+    }
+
+    @Test
     fun `garbage is not encrypted so the viewer reports it generically`() {
         val bytes = "not an office file".toByteArray()
         assertEquals(OfficeEncryption.Party.NOT_ENCRYPTED, OfficeEncryption.status(OfficeFixtures.streamFactory(bytes), OfficeFixtures::parser))

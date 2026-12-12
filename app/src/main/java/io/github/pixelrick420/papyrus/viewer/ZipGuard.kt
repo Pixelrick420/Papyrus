@@ -8,6 +8,17 @@ import java.util.zip.ZipInputStream
 
 internal const val DEFAULT_MAX_SKIPPED_BYTES = 2L * 1024 * 1024 * 1024
 
+internal const val LOSSLESS_IMAGE_MAX_RATIO = 5_000
+
+private val LOSSLESS_IMAGE_EXTENSIONS = setOf("bmp", "dib", "tif", "tiff")
+
+internal fun isLosslessImage(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() in LOSSLESS_IMAGE_EXTENSIONS
+
+/** The ratio cap for [name]: shared by the streaming and random-access readers so the two cannot drift. */
+internal fun ratioCap(name: String, maxRatio: Int): Int =
+    if (isLosslessImage(name)) maxOf(maxRatio, LOSSLESS_IMAGE_MAX_RATIO) else maxRatio
+
 data class ZipLimits(
     val maxEntries: Int = 10_000,
     val maxEntryBytes: Long = 64L * 1024 * 1024,
@@ -57,7 +68,7 @@ internal class BoundedZipInputStream private constructor(
         entryBytes = 0L
         retainedEntryBytes = 0L
         entryFrom = counting.count
-        entryMaxRatio = if (isLosslessImage(entry.name)) maxOf(limits.maxRatio, LOSSLESS_IMAGE_MAX_RATIO) else limits.maxRatio
+        entryMaxRatio = ratioCap(entry.name, limits.maxRatio)
         return entry
     }
 
@@ -103,11 +114,6 @@ internal class BoundedZipInputStream private constructor(
 
     private companion object {
         const val SKIP_BUFFER_BYTES = 8 * 1024
-        const val LOSSLESS_IMAGE_MAX_RATIO = 5_000
-        private val LOSSLESS_IMAGE_EXTENSIONS = setOf("bmp", "dib", "tif", "tiff")
-
-        private fun isLosslessImage(name: String): Boolean =
-            name.substringAfterLast('.', "").lowercase() in LOSSLESS_IMAGE_EXTENSIONS
     }
 }
 

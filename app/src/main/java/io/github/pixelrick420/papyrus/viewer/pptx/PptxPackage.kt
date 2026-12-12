@@ -9,6 +9,7 @@ import io.github.pixelrick420.papyrus.viewer.PdfPageSource
 import io.github.pixelrick420.papyrus.viewer.ZipLimits
 import io.github.pixelrick420.papyrus.viewer.dirOf
 import io.github.pixelrick420.papyrus.viewer.isSafeEntryName
+import io.github.pixelrick420.papyrus.viewer.ratioCap
 import io.github.pixelrick420.papyrus.viewer.resolveEpubPath
 import io.github.pixelrick420.papyrus.viewer.safeLink
 import org.xmlpull.v1.XmlPullParser
@@ -423,39 +424,48 @@ private class PptxReader(
             val target = wanted[name.lowercase()] ?: return
             val key = target.lowercase()
             if (written.containsKey(key) || written.size >= limits.maxImages) return
-            val bytes = read() ?: return
+            // One hostile picture must not cost the whole deck: it is dropped like an absent or over-budget one.
+            val bytes = try {
+                read()
+            } catch (_: IOException) {
+                null
+            } ?: return
             if (total + bytes.size > limits.maxMediaBytes) return
             val file = writeMedia(dir, target, bytes) ?: return
             written[key] = file
             total += bytes.size
         }
 
-        if (cached != null) {
-            // Random access skips unwanted entries without inflating them a second time.
-            ZipFile(cached).use { zip ->
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    if (entry.isDirectory) continue
-                    accept(entry.name) {
-                        if (entry.size > limits.maxImageBytes) null
-                        else readEntryBounded(zip, entry, limits.maxImageBytes, buffer)
-                    }
-                }
-            }
-        } else {
-            openStream().use { input ->
-                BoundedZipInputStream(input, limits.zipLimits, ::formatError).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
+        try {
+            if (cached != null) {
+                // Random access skips unwanted entries without inflating them a second time.
+                ZipFile(cached).use { zip ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
                         if (entry.isDirectory) continue
                         accept(entry.name) {
                             if (entry.size > limits.maxImageBytes) null
-                            else readBounded(zip, limits.maxImageBytes, buffer)
+                            else readEntryBounded(zip, entry, limits.maxImageBytes, buffer)
+                        }
+                    }
+                }
+            } else {
+                openStream().use { input ->
+                    BoundedZipInputStream(input, limits.zipLimits, ::formatError).use { zip ->
+                        while (true) {
+                            val entry = zip.nextEntry ?: break
+                            if (entry.isDirectory) continue
+                            accept(entry.name) {
+                                if (entry.size > limits.maxImageBytes) null
+                                else readBounded(zip, limits.maxImageBytes, buffer)
+                            }
                         }
                     }
                 }
             }
+        } catch (_: IOException) {
+            // A source that fails mid-way keeps the pictures already written; the rest are reported as dropped.
         }
         return written to (wanted.size - written.size)
     }
@@ -463,6 +473,7 @@ private class PptxReader(
     private fun readEntryBounded(zip: ZipFile, entry: java.util.zip.ZipEntry, cap: Int, buffer: ByteArray): ByteArray? {
         val out = ByteArrayOutputStream(minOf(cap, MEDIA_COPY_BUFFER))
         val compressed = entry.compressedSize
+        val maxRatio = ratioCap(entry.name, limits.maxRatio)
         zip.getInputStream(entry).use { input ->
             while (true) {
                 val n = input.read(buffer)
@@ -470,7 +481,7 @@ private class PptxReader(
                 if (out.size() + n > cap) return null
                 out.write(buffer, 0, n)
                 if (out.size() >= limits.ratioFloorBytes && compressed > 0 &&
-                    out.size() / compressed > limits.maxRatio
+                    out.size() / compressed > maxRatio
                 ) throw formatError("implausible compression")
             }
         }

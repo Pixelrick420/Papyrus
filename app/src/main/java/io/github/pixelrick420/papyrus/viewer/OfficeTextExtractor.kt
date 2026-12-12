@@ -2,6 +2,7 @@ package io.github.pixelrick420.papyrus.viewer
 
 import android.util.Xml
 import io.github.pixelrick420.papyrus.data.DocumentFormat
+import io.github.pixelrick420.papyrus.viewer.pptx.configureXmlParser
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.ByteArrayOutputStream
@@ -84,10 +85,7 @@ class OfficeTextExtractor(
     }
 
     private fun newParser(stream: InputStream): XmlPullParser =
-        newParserFactory().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(stream, null)
-        }
+        configureXmlParser(newParserFactory(), namespaces = false).apply { setInput(stream, null) }
 
     private fun <T> optionalPart(fallback: T, read: () -> T): T = try {
         read()

@@ -1,6 +1,7 @@
 package io.github.pixelrick420.papyrus.viewer
 
 import android.util.Xml
+import io.github.pixelrick420.papyrus.viewer.pptx.configureXmlParser
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.ByteArrayInputStream
@@ -273,8 +274,7 @@ object OfficeEncryption {
     }
 
     private fun parseAgile(xml: ByteArray, newParserFactory: () -> XmlPullParser): AgileInfo {
-        val parser = newParserFactory()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        val parser = configureXmlParser(newParserFactory(), namespaces = false)
         parser.setInput(ByteArrayInputStream(xml), null)
         val info = AgileInfo()
         while (true) {
@@ -503,8 +503,7 @@ object OfficeEncryption {
         sourceFile: File?,
     ): List<OdfEntry> {
         val manifest = readZipEntry(sourceFile, openStream, ODF_MANIFEST, MAX_MANIFEST_BYTES) ?: return emptyList()
-        val parser = newParserFactory()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        val parser = configureXmlParser(newParserFactory(), namespaces = false)
         parser.setInput(ByteArrayInputStream(manifest), null)
         val out = ArrayList<OdfEntry>()
         var current: OdfEntryBuilder? = null

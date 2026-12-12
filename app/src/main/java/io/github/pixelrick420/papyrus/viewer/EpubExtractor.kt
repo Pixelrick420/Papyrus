@@ -3,6 +3,7 @@ package io.github.pixelrick420.papyrus.viewer
 import android.util.Xml
 import io.github.pixelrick420.papyrus.viewer.svg.SvgRaster
 import io.github.pixelrick420.papyrus.viewer.svg.SvgRasteriser
+import io.github.pixelrick420.papyrus.viewer.pptx.configureXmlParser
 import io.github.pixelrick420.papyrus.viewer.svg.parseSvg
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
@@ -195,12 +196,9 @@ class EpubExtractor(
     }
 
     private fun newParser(stream: InputStream): XmlPullParser =
-        newParserFactory().apply {
-            // Namespaces stay in the raw name ("epub:type"); the readers match on it. DOCTYPE processing stays
-            // off, which is also what keeps a chapter's DOCTYPE from ever being fetched.
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(stream, null)
-        }
+        // Namespaces stay in the raw name ("epub:type"); the shared setup keeps DOCTYPE processing off, so a
+        // chapter's DOCTYPE is never fetched.
+        configureXmlParser(newParserFactory(), namespaces = false).apply { setInput(stream, null) }
 
     private fun checkNotProtected(names: EpubNames, factory: ParserFactory) {
         if (names.find(RIGHTS) != null) throw EpubProtectedException()
