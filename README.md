@@ -118,7 +118,9 @@ Detailed feature notes are in [docs/FEATURES.md](docs/FEATURES.md) and every set
    phones, `app-armeabi-v7a-release.apk` for older 32-bit ARM ones, or `app-universal-release.apk` if unsure or on an
    x86_64 device.
 2. Install it; Android may ask you to allow installs from your browser or file manager.
-3. Open a document from Papyrus, tap one in another app and choose Papyrus, or share a file to Papyrus.
+3. Open a document from Papyrus, tap one in another app and choose Papyrus, or share a PDF, office document, EPUB,
+   JSON/XML/SVG file (and other supported formats) to Papyrus. Plain-text and CSV shares are not offered, because
+   Android sends that content as text without a file; open those from Papyrus instead.
 
 Needs Android 8.0 or newer. No Play Services, no network permission, no account.
 
@@ -155,7 +157,8 @@ CI, tag and release steps are defined in `.github/workflows/build.yml`; signing 
 - **PDF form fields** need Android 15 (API 35) or Android 12+ with PDF SDK extension 13+; saving highlights into a
   copy needs extension 18+ or API 37+. XFA forms cannot be filled and signature fields cannot be signed.
 - **PDF notes** stay in Papyrus; a saved copy carries plain highlights only. A PDF over 128 MB is not read for an
-  outline, though a cached one is still shown, and find reports no matches in a PDF over 64 MB.
+  outline, though a cached one is still shown. Find uses the platform engine where available and skips its PDFBox
+  fallback above 64 MB, so pages the platform cannot search are not matched.
 - **Markdown** shows an image only as a `data:` URI, since the app never touches the network; every other image falls
   back to its alt text. Diagrams use a light background, cannot open their own links and may differ from Mermaid.js.
   Folds are forgotten when a document is reopened, and Android Share/process-text actions can include hidden-section

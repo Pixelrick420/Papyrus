@@ -31,9 +31,10 @@
   needs extension 18+ or API 37+. Elsewhere text, find and selection fall back to PDFBox. XFA cannot be filled,
   signatures cannot be signed, and field count is capped.
 - Notes are stored and drawn in Papyrus only; saved copies carry plain highlights.
-- Find reports no matches in a PDF over 64 MB (`MAX_PDF_FIND_BYTES`). Text boxes for highlighting are kept for the first
-  2,000,000 characters (`MAX_BOXED_CHARS` in `PdfTextExtractor.kt`); later pages stay searchable but not
-  highlightable. Outlines list at most 5,000 entries and the form-field list stops at 300.
+- Find asks the platform engine first; its PDFBox fallback is skipped for a PDF over 64 MB (`MAX_PDF_FIND_BYTES`), so
+  pages the platform cannot search are not matched. Text boxes for highlighting are kept for the first 2,000,000
+  characters (`MAX_BOXED_CHARS` in `PdfTextExtractor.kt`); later pages stay searchable but not highlightable. Outlines
+  list at most 5,000 entries and the form-field list stops at 300.
 
 ## Markdown and images
 
@@ -63,8 +64,8 @@
 
 - Encrypted/DRM files and files over 64 MB are not indexed; text is capped at 1,000,000 characters (8 MB for plain
   text). Scanned PDFs with no text layer index as empty.
-- `FAILED` rows become eligible after five minutes, with no timer: they retry on the next indexing pass. `SKIPPED` and
-  `TOO_LARGE` never retry.
+- `FAILED` rows become eligible again after 5 minutes, then 30 minutes, 2 hours and 24 hours, with no timer: they retry
+  on the next indexing pass and become `SKIPPED` after the last failure. `SKIPPED` and `TOO_LARGE` never retry.
 - Unicode marks stay with their letters in queries; the index tokenizer splits them into a phrase of fragments, which
   can still match unrelated adjacent fragments. CJK and Thai runs are single tokens.
 - Files above 512 KB wait for the gated pass, which pauses while reading and under battery saver. With
