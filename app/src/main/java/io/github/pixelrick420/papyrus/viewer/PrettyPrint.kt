@@ -26,8 +26,8 @@ object PrettyPrint {
         }
     }
 
-    // A scanner needs the whole file as one string and builds a second for the result; this is the limit the plain-text reader had before it streamed.
-    const val MAX_FORMAT_BYTES = 32L * 1024 * 1024
+    // A scanner needs the whole file as one string and builds a second for the result, so the cap stays inside a phone's heap.
+    const val MAX_FORMAT_BYTES = 8L * 1024 * 1024
 
     // A size of zero or less means unknown, which passes; the read stops at the limit.
     fun kindToApply(displayName: String?, sizeBytes: Long, enabled: Boolean): PrettyKind? {
@@ -36,7 +36,12 @@ object PrettyPrint {
     }
 
     fun formatOnOpen(kind: PrettyKind, text: String, indent: Int = DEFAULT_INDENT): PrettyOutcome {
-        val formatted = format(kind, text, indent) ?: return PrettyOutcome(text, failed = true)
+        // A whole-file scanner can still run out of heap on a large but under-cap file; the stored text opens instead.
+        val formatted = try {
+            format(kind, text, indent)
+        } catch (_: OutOfMemoryError) {
+            null
+        } ?: return PrettyOutcome(text, failed = true)
         return PrettyOutcome(formatted, failed = false)
     }
 

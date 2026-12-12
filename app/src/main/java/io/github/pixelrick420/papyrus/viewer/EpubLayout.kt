@@ -25,8 +25,11 @@ internal fun pageAspect(xhtml: ByteArray): Float? {
             ?: WIDTH.find(content)?.groupValues?.get(1)?.toFloat()?.let { w ->
                 HEIGHT.find(content)?.groupValues?.get(1)?.toFloat()?.let { h -> w to h }
             }
-        if (size != null && size.first > 0f && size.second > 0f) {
-            return (size.first / size.second).coerceIn(MIN_ASPECT, MAX_ASPECT)
+        if (size != null && size.first.isFinite() && size.second.isFinite() &&
+            size.first > 0f && size.second > 0f
+        ) {
+            val aspect = size.first / size.second
+            if (aspect.isFinite()) return aspect.coerceIn(MIN_ASPECT, MAX_ASPECT)
         }
     }
     return null

@@ -294,6 +294,11 @@ class PrettyPrintTest {
     }
 
     @Test
+    fun `the whole-file cap stays within a phone-sized heap`() {
+        assertTrue(PrettyPrint.MAX_FORMAT_BYTES in 4L * 1024 * 1024..8L * 1024 * 1024)
+    }
+
+    @Test
     fun `a file over the limit is not formatted and one at it is`() {
         val limit = PrettyPrint.MAX_FORMAT_BYTES
         assertEquals(PrettyKind.JSON, PrettyPrint.kindToApply("a.json", limit, enabled = true))

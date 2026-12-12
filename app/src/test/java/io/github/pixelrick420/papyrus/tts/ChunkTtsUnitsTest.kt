@@ -131,6 +131,20 @@ class ChunkTtsUnitsTest {
     }
 
     @Test
+    fun `a chunk that fails on a later read gives an empty unit instead of throwing`() {
+        var reads = 0
+        val flaky = object : AbstractList<String>() {
+            override val size: Int get() = 1
+            override fun get(index: Int): String = if (++reads == 1) "one" else ""
+        }
+
+        val lazy = ChunkTtsUnits.of(flaky)
+
+        // Counting read it once; the playback read fails, and that unit is empty rather than an exception.
+        assertEquals(TtsUnit("", 0, 0), lazy[0])
+    }
+
+    @Test
     fun `a list is equal only to itself, and says nothing of its text`() {
         val watched = WatchedChunks(chunks)
         val one = ChunkTtsUnits.of(watched)

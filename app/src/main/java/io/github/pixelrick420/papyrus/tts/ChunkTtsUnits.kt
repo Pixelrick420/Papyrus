@@ -20,7 +20,9 @@ class ChunkTtsUnits private constructor(
             heldParagraphs = TtsDocumentSource.paragraphs(chunks[chunk])
             heldChunk = chunk
         }
-        val paragraph = heldParagraphs[index - firstUnit[chunk]]
+        // A later read may fail where counting succeeded (an indexed chunk returns ""); an empty unit beats a crash.
+        val paragraph = heldParagraphs.getOrNull(index - firstUnit[chunk])
+            ?: return TtsUnit("", chunk, 0)
         return TtsUnit(paragraph.text, chunk, paragraph.start)
     }
 

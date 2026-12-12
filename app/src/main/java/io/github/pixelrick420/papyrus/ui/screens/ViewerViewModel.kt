@@ -728,7 +728,7 @@ class ViewerViewModel(
         viewModelScope.launch {
             val resolver = app.contentResolver
             val writer = PdfCopyWriter<Uri, ParcelFileDescriptor>(
-                open = { resolver.openFileDescriptor(it, "w") },
+                open = { resolver.openFileDescriptor(it, "wt") },
                 writeCopy = { destination, marks -> source.writeCopy(destination, marks) },
                 delete = { runCatching { DocumentsContract.deleteDocument(resolver, it) } },
             )

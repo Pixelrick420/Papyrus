@@ -52,9 +52,17 @@ private class MarkdownSemantics(
         val diagramIndex: Int?,
     )
 
+    // Accessibility asks for the items repeatedly per gesture; the spans and labels only change when the text or lists do.
+    private var cachedText: Spanned? = null
+    private var cachedSections: List<FoldSection>? = null
+    private var cachedDiagrams: List<DiagramSemantic>? = null
+    private var cachedItems: List<Item> = emptyList()
+
     private fun items(): List<Item> {
         val text = host.text as? Spanned ?: return emptyList()
         val foldables = sections()
+        val shownDiagrams = diagrams()
+        if (text === cachedText && foldables === cachedSections && shownDiagrams === cachedDiagrams) return cachedItems
         val headings = text.getSpans(0, text.length, HeadingSpan::class.java)
             .map { text.getSpanStart(it) until text.getSpanEnd(it) }
             .filter { !it.isEmpty() && text.subSequence(it.first, it.last + 1).isNotBlank() }
@@ -74,10 +82,14 @@ private class MarkdownSemantics(
             val alt = text.subSequence(range.first, range.last + 1).toString().replace(OBJECT_REPLACEMENT, "").trim()
             if (alt.isEmpty()) null else Item(range, alt, Kind.IMAGE, null, null)
         }
-        val shownDiagrams = diagrams()
+        val diagramItems = shownDiagrams
             .filter { !it.range.isEmpty() }
             .map { Item(it.range, it.label, Kind.DIAGRAM, null, it.fenceIndex) }
-        return (headings + images + shownDiagrams).sortedBy { it.range.first }
+        cachedText = text
+        cachedSections = foldables
+        cachedDiagrams = shownDiagrams
+        cachedItems = (headings + images + diagramItems).sortedBy { it.range.first }
+        return cachedItems
     }
 
     private fun bounds(range: IntRange): Rect? {
