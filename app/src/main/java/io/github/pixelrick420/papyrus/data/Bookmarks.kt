@@ -46,6 +46,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE documentId = :documentId")
     suspend fun getAll(documentId: Long): List<BookmarkEntity>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM documents WHERE id = :documentId)")
+    suspend fun documentExists(documentId: Long): Boolean
+
     /** Fails with a foreign-key error for a document that is gone; [addIfAllowed] checks first. */
     @Insert
     suspend fun insert(bookmark: BookmarkEntity): Long
@@ -81,6 +84,8 @@ interface BookmarkDao {
         createdAt: Long,
         limit: Int,
     ): BookmarkAdd {
+        // The document may have been removed while the viewer stayed open; inserting would fail the foreign key.
+        if (!documentExists(documentId)) return BookmarkAdd.NotInLibrary
         val existing = getAll(documentId).mapNotNull { it.toLocation() }
         return when (decideBookmark(existing, location, limit)) {
             BookmarkDecision.ALREADY_BOOKMARKED -> BookmarkAdd.AlreadyBookmarked

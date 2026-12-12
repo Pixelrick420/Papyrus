@@ -117,7 +117,7 @@ class DocumentRepository(
     suspend fun addHighlights(id: Long, boxesByPage: Map<Int, List<NormRect>>) {
         if (id <= 0 || boxesByPage.isEmpty()) return
         val rows = boxesByPage.map { (page, boxes) -> HighlightEntity(documentId = id, page = page, rects = encodeRects(boxes)) }
-        withContext(Dispatchers.IO) { highlightDao.insert(rows) }
+        withContext(Dispatchers.IO) { highlightDao.insertIfDocumentExists(rows) }
     }
 
     suspend fun deleteHighlights(ids: List<Long>) = withContext(Dispatchers.IO) {

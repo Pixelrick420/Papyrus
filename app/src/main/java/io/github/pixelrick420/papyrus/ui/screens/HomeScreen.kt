@@ -465,6 +465,7 @@ class HomeViewModel(
         val selected = selectedDocuments()
         if (selected.isEmpty() || bulkRunning()) return
         bulkJob = viewModelScope.launch {
+            var failed = 0
             val removed = trackBulk(BulkAction.REMOVE, selected.size, ::publishBulk) { progress ->
                 var count = 0
                 for (document in selected) {
@@ -474,6 +475,7 @@ class HomeViewModel(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        failed++
                     }
                     progress.advance()
                 }
@@ -481,6 +483,7 @@ class HomeViewModel(
             }
             // Sent after the progress is gone, and only once: the snackbar is the announcement.
             if (removed > 0) _messages.send(UiText(R.string.home_removed_count, removed))
+            if (failed > 0) _messages.send(UiText(R.string.home_remove_failed, failed))
             exitSelection()
         }
     }

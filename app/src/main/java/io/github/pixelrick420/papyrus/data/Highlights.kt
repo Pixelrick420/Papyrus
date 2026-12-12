@@ -8,6 +8,7 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 // Only an overlay is stored, never the file; [rects] hold boxes, not text, so an unlocked document leaves no plaintext in the database.
@@ -44,6 +45,16 @@ interface HighlightDao {
 
     @Insert
     suspend fun insert(rows: List<HighlightEntity>)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM documents WHERE id = :documentId)")
+    suspend fun documentExists(documentId: Long): Boolean
+
+    /** A document removed while the viewer stayed open takes no new marks instead of failing the foreign key. */
+    @Transaction
+    suspend fun insertIfDocumentExists(rows: List<HighlightEntity>) {
+        if (rows.isEmpty() || !documentExists(rows.first().documentId)) return
+        insert(rows)
+    }
 
     @Query("DELETE FROM highlights WHERE id IN (:ids)")
     suspend fun delete(ids: List<Long>)
