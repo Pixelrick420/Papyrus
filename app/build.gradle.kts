@@ -48,6 +48,7 @@ val hasReleaseSigning = releaseSigning.values.all { it != null }
 android {
     namespace = "io.github.pixelrick420.papyrus"
     compileSdk = 37
+    compileSdkMinor = 1
 
     // Pinned so `stripReleaseDebugSymbols` finds an installed strip tool.
     ndkVersion = "28.2.13676358"

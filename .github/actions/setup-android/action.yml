@@ -68,6 +68,7 @@ runs:
         android sdk install platform-tools "build-tools/$BUILD_TOOLS_VERSION"
         android sdk install "ndk/$NDK_VERSION"
         android sdk install platforms/android-37
+        android sdk install platforms/android-37.1
         if [ -n "$EXTRA_PACKAGES" ]; then
           while IFS= read -r package; do
             [ -z "$package" ] && continue
