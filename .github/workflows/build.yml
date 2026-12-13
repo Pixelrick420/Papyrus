@@ -149,6 +149,8 @@ jobs:
     name: Publish release
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
+    # Deployment branch policy on this environment keeps the signing secrets off pull_request refs.
+    environment: release
     permissions:
       contents: write
       checks: read
