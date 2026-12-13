@@ -17,6 +17,18 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/static/v1?label=%20&message=GET%20IT%20ON&color=000000&labelColor=000000&style=for-the-badge" height="40" alt="Get it on">
+  &emsp;&emsp;
+  <a href="https://github.com/Pixelrick420/Papyrus/releases/latest">
+    <img src="https://img.shields.io/static/v1?label=%20&message=GitHub&color=FFFFFF&labelColor=000000&style=for-the-badge&logo=github&logoColor=FFFFFF" height="40" alt="GitHub">
+  </a>
+  &emsp;&emsp;
+  <a href="https://appteka.store/app/7c8r349082">
+    <img src="https://img.shields.io/static/v1?label=%20&message=Appteka&color=2ECC71&labelColor=000000&style=for-the-badge&logo=android&logoColor=2ECC71" height="40" alt="Appteka">
+  </a>
+</p>
+
+<p align="center">
   <a href="#screenshots">Screenshots</a> ·
   <a href="#formats">Formats</a> ·
   <a href="#features">Features</a> ·
@@ -49,17 +61,17 @@
 
 ## Formats
 
-| Format            | What you get                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------- |
-| **PDF**           | Zoom, links, **Outline**, **Go to page**, text selection, highlights and notes, form filling, password unlock |
-| **DOCX / ODT**    | Headings, lists, tables, images, footnotes, reviewer comments, DOCX equations as text; also DOCM, DOTX, DOTM, OTT |
-| **DOC**           | Paragraphs and tables                                                                                         |
-| **EPUB**          | A reflowed book, its own table of contents as the **Outline**, its cover as the thumbnail                     |
-| **PowerPoint**    | Slides from PPTX, PPTM, POTX, POTM, PPSX and PPSM                                                             |
-| **Markdown**      | Styled tables, coloured headings, foldable sections, offline Mermaid diagrams, maths, footnotes and images |
-| **Text / Logs**   | Fixed-size chunks, selectable text, optional line numbers, no-wrap mode, hyphenated prose                     |
-| **Code / Conf**   | The same text pipeline, with syntax colour for many languages, found by name or by content                    |
-| **CSV / TSV**     | A header row in bold, wrapping cells, sideways scroll for wide tables                                         |
+| Format          | What you get                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **PDF**         | Zoom, links, **Outline**, **Go to page**, text selection, highlights and notes, form filling, password unlock     |
+| **DOCX / ODT**  | Headings, lists, tables, images, footnotes, reviewer comments, DOCX equations as text; also DOCM, DOTX, DOTM, OTT |
+| **DOC**         | Paragraphs and tables                                                                                             |
+| **EPUB**        | A reflowed book, its own table of contents as the **Outline**, its cover as the thumbnail                         |
+| **PowerPoint**  | Slides from PPTX, PPTM, POTX, POTM, PPSX and PPSM                                                                 |
+| **Markdown**    | Styled tables, coloured headings, foldable sections, offline Mermaid diagrams, maths, footnotes and images        |
+| **Text / Logs** | Fixed-size chunks, selectable text, optional line numbers, no-wrap mode, hyphenated prose                         |
+| **Code / Conf** | The same text pipeline, with syntax colour for many languages, found by name or by content                        |
+| **CSV / TSV**   | A header row in bold, wrapping cells, sideways scroll for wide tables                                             |
 
 The format comes from the file extension first, then the MIME type, then a short content sniff. Text encodings are
 detected automatically and can be changed from the viewer menu. A source file's language comes from its name too; only
