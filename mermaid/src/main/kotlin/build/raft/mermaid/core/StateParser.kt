@@ -65,7 +65,7 @@ internal class StateParser(private val source: String) {
                 "-->" in text -> {
                     val split=text.indexOf("-->");val from=endpoint(text.take(split).trim(),true)
                     val target=text.drop(split+3).trim();val colon=descriptionColon(target);val targetText=if(colon<0)target else target.take(colon).trim();val tokens=targetText.split(Regex("\\s+"));val to=endpoint(tokens.first(),false);tokens.drop(1).forEach { state(it) }
-                    transitions+=StateTransition(from,to,if(colon<0)""else target.drop(colon+1).trim())
+                    transitions+=StateTransition(from,to,if(colon<0) "" else target.drop(colon+1).trim())
                 }
                 else -> if(!text.startsWith("state ") && descriptionColon(text)<0 && !text.startsWith('"'))text.split(Regex("\\s+")).forEach { state(it) } else state(text.removePrefix("state ")).also { if(text.startsWith("state ") && descriptionColon(text)<0)lastDeclared=it }
             }
@@ -129,7 +129,7 @@ internal class StateParser(private val source: String) {
         return id
     }
     private fun validateId(id:String,composite:Boolean) {
-        requireState(id.isNotBlank() && id.none { it.isWhitespace() || it in "{};:\"" },if(composite)"Error: State name must be a single word."else"Expected single state identifier")
+        requireState(id.isNotBlank() && id.none { it.isWhitespace() || it in "{};:\"" },if(composite)"Error: State name must be a single word." else "Expected single state identifier")
         requireState(!(id.startsWith("<<") && id.endsWith(">>")),"State stereotype requires state keyword")
         requireState(id !in setOf("classDef","class","style","note","end","--","=="),"Unsupported state statement")
     }
