@@ -17,13 +17,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/static/v1?label=%20&message=GET%20IT%20ON&color=000000&labelColor=000000&style=for-the-badge" height="40" alt="Get it on">
-  &emsp;&emsp;
-<a href="https://github.com/Pixelrick420/Papyrus/releases/latest"><img src="https://img.shields.io/static/v1?label=%20&message=GitHub&color=DDDDDD&labelColor=000000&style=for-the-badge&logo=github&logoColor=FFFFFF" height="40" alt="GitHub"></a>
-  &emsp;&emsp;
-  <a href="https://appteka.store/app/7c8r349082">
-    <img src="https://img.shields.io/static/v1?label=%20&message=Appteka&color=2ECC71&labelColor=000000&style=for-the-badge&logo=android&logoColor=2ECC71" height="40" alt="Appteka">
-  </a>
+  <a href="https://github.com/Pixelrick420/Papyrus/releases/latest"><img src="https://img.shields.io/static/v1?label=%20&message=GitHub&color=0969DA&labelColor=57606A&style=for-the-badge&logo=github&logoColor=FFFFFF" height="40" alt="Get it on GitHub Releases"></a>
+  &emsp;
+  <a href="https://appteka.store/app/7c8r349082"><img src="https://img.shields.io/static/v1?label=%20&message=Appteka&color=1A7F37&labelColor=57606A&style=for-the-badge&logo=android&logoColor=FFFFFF" height="40" alt="Get it on Appteka"></a>
 </p>
 
 <p align="center">
