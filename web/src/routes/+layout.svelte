@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Navbar from '$lib/components/Navbar.svelte';
-  import Footer from '$lib/components/Footer.svelte';
   import '../app.css';
 
   let { children }: { children?: Snippet } = $props();
@@ -17,6 +16,4 @@
       {@render children()}
     {/if}
   </main>
-
-  <Footer />
 </div>

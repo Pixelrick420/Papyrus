@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { cn } from '$lib/utils/cn';
   import Icon from '$lib/components/Icon.svelte';
+  import StarButton from '$lib/components/StarButton.svelte';
 
   let scrolled = $state(false);
   let darkMode = $state(false);
@@ -51,17 +52,20 @@
       <span class="text-2xl font-bold text-neutral-900 dark:text-neutral-100">Papyrus</span>
     </a>
 
-    <button
-      class="absolute top-1/2 right-4 -translate-y-1/2 rounded-lg p-2 text-neutral-600 transition-colors hover:bg-neutral-100 sm:right-6 dark:text-neutral-300 dark:hover:bg-neutral-800"
-      onclick={toggleTheme}
-      aria-label="Toggle dark mode"
-      aria-pressed={darkMode}
-    >
-      {#if darkMode}
-        <Icon name="Sun" size={20} />
-      {:else}
-        <Icon name="Moon" size={20} />
-      {/if}
-    </button>
+    <div class="absolute top-1/2 right-4 flex -translate-y-1/2 items-center gap-2 sm:right-6">
+      <StarButton compact class="py-1.5" />
+      <button
+        class="rounded-lg p-2 text-neutral-600 transition-colors hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        onclick={toggleTheme}
+        aria-label="Toggle dark mode"
+        aria-pressed={darkMode}
+      >
+        {#if darkMode}
+          <Icon name="Sun" size={20} />
+        {:else}
+          <Icon name="Moon" size={20} />
+        {/if}
+      </button>
+    </div>
   </nav>
 </header>

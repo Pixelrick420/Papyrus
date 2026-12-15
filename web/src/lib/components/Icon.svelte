@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    ArrowRight,
+    BadgeCheck,
     ChevronLeft,
     ChevronRight,
     Download,
@@ -7,9 +9,13 @@
     EyeOff,
     FileText,
     Moon,
+    Scale,
     Search,
     Shield,
+    Smartphone,
     SquarePen,
+    Star,
+    Store,
     Sun,
     SunMoon,
     UserX,
@@ -19,6 +25,8 @@
   import type { Component } from 'svelte';
 
   const iconMap: Record<string, Component<Record<string, unknown>>> = {
+    ArrowRight,
+    BadgeCheck,
     ChevronLeft,
     ChevronRight,
     Download,
@@ -26,9 +34,13 @@
     EyeOff,
     FileText,
     Moon,
+    Scale,
     Search,
     Shield,
+    Smartphone,
     SquarePen,
+    Star,
+    Store,
     Sun,
     SunMoon,
     UserX,

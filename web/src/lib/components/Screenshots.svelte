@@ -69,7 +69,7 @@
       autoPlay={false}
       showArrows={true}
       showDots={true}
-      class="animate-fade-in-up mx-auto max-w-[614px] delay-1"
+      class="animate-fade-in-up mx-auto max-w-150 delay-1"
     />
   </div>
 </section>

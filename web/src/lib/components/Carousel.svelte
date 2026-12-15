@@ -238,7 +238,6 @@
     onmouseup={handleMouseUp}
     onmouseleave={handleMouseUp}
   >
-    <!-- The padded content box is 80% of the viewport, so w-full renders 80% slides. -->
     {#each items as item (item.src)}
       <div class="carousel-item w-full shrink-0 sm:w-[calc(50%-0.5rem)]">
         <article
@@ -248,8 +247,7 @@
             src={item.src}
             alt={item.alt}
             draggable={false}
-            width="716"
-            height="1600"
+            height="1000"
             class="h-auto w-full object-contain"
             loading="lazy"
             decoding="async"
