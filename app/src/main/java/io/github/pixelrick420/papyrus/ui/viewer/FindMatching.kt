@@ -20,16 +20,7 @@ import io.noties.markwon.image.AsyncDrawableSpan
 fun findMatchRanges(text: CharSequence, query: String): List<IntRange> {
     if (query.isEmpty()) return emptyList()
     val str = text.toString()
-    val direct = ArrayList<IntRange>()
-    if (str.length >= query.length) {
-        var from = 0
-        while (true) {
-            val at = str.indexOf(query, from, ignoreCase = true)
-            if (at < 0) break
-            direct += at until at + query.length
-            from = at + query.length
-        }
-    }
+    val direct = findNormalizedRanges(str, query)
     if (text !is Spanned) return direct
 
     val spanRanges = findHiddenSpanMatches(text, query, direct)
@@ -44,7 +35,7 @@ fun findMatchRanges(text: String, spans: List<TextSpan>, query: String): List<In
     val spanMatches = ArrayList<IntRange>()
     for (span in spans) {
         val link = span.format.link ?: continue
-        if (!link.contains(query, ignoreCase = true)) continue
+        if (findNormalizedRanges(link, query).isEmpty()) continue
         val start = span.start.coerceIn(0, text.length)
         val end = span.end.coerceIn(start, text.length)
         if (end <= start) continue
@@ -58,6 +49,53 @@ fun findMatchRanges(text: String, spans: List<TextSpan>, query: String): List<In
     return (direct + spanMatches).sortedWith(compareBy<IntRange> { it.first }.thenBy { it.last })
 }
 
+private fun findNormalizedRanges(text: String, query: String): List<IntRange> {
+    val folded = foldForSearch(text)
+    val needle = foldForSearch(query).text
+    if (needle.isEmpty() || folded.text.length < needle.length) return emptyList()
+    val ranges = ArrayList<IntRange>()
+    var from = 0
+    while (true) {
+        val at = folded.text.indexOf(needle, from, ignoreCase = true)
+        if (at < 0) break
+        val end = at + needle.length
+        ranges += folded.originalStart(at) until folded.originalEnd(end - 1)
+        from = end
+    }
+    return ranges
+}
+
+private class FoldedText(val text: String, private val starts: IntArray, private val ends: IntArray) {
+    fun originalStart(index: Int): Int = starts[index]
+    fun originalEnd(index: Int): Int = ends[index]
+}
+
+private fun foldForSearch(value: String): FoldedText {
+    val out = StringBuilder(value.length)
+    val starts = ArrayList<Int>(value.length)
+    val ends = ArrayList<Int>(value.length)
+    val boundary = java.text.BreakIterator.getCharacterInstance()
+    boundary.setText(value)
+    var start = boundary.first()
+    var end = boundary.next()
+    while (end != java.text.BreakIterator.DONE) {
+        val normalized = java.text.Normalizer.normalize(value.substring(start, end), java.text.Normalizer.Form.NFC).lowercase(java.util.Locale.ROOT)
+        var j = 0
+        while (j < normalized.length) {
+            val cp = normalized.codePointAt(j)
+            for (c in Character.toChars(cp)) {
+                out.append(c)
+                starts += start
+                ends += end
+            }
+            j += Character.charCount(cp)
+        }
+        start = end
+        end = boundary.next()
+    }
+    return FoldedText(out.toString(), starts.toIntArray(), ends.toIntArray())
+}
+
 private fun findHiddenSpanMatches(
     spanned: Spanned,
     query: String,
@@ -67,7 +105,7 @@ private fun findHiddenSpanMatches(
     val spans = spanned.getSpans(0, spanned.length, Any::class.java)
     for (span in spans) {
         val hiddenText = extractSpanHiddenText(span) ?: continue
-        if (!hiddenText.contains(query, ignoreCase = true)) continue
+        if (findNormalizedRanges(hiddenText, query).isEmpty()) continue
         val start = spanned.getSpanStart(span)
         val end = spanned.getSpanEnd(span)
         if (end <= start) continue

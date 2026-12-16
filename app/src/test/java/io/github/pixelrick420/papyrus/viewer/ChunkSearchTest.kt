@@ -36,12 +36,32 @@ class ChunkSearchTest {
     }
 
     @Test
-    fun `a blank or empty query, or no room, finds nothing`() {
+    fun `nfc and nfd text forms match each other`() {
+        val composed = "caf\u00E9"
+        val decomposed = "cafe\u0301"
+        assertEquals(listOf(0L), searchChunks(listOf(composed), decomposed).globals())
+        assertEquals(listOf(0L), searchChunks(listOf(decomposed), composed).globals())
+    }
+
+    @Test
+    fun `astral characters match by code point`() {
+        val text = "A\uD835\uDC00B"
+        val found = searchChunks(listOf(text), "\uD835\uDC00")
+        assertEquals(1, found.size)
+        assertEquals(1, found.single().offset)
+        assertEquals(1L, found.single().globalOffset)
+    }
+
+    @Test
+    fun `an empty query or no room finds nothing`() {
         assertTrue(searchChunks(listOf("a b", "c"), "").isEmpty())
-        assertTrue(searchChunks(listOf("a b", "c"), "   ").isEmpty())
-        assertTrue(searchChunks(listOf("a b", "c"), " ", limit = 5).isEmpty())
         assertTrue(searchChunks(listOf("a"), "a", limit = 0).isEmpty())
         assertTrue(searchChunks(emptyList(), "a").isEmpty())
+    }
+
+    @Test
+    fun `a whitespace query matches spaces`() {
+        assertEquals(listOf(1L, 3L), searchChunks(listOf("a b c"), " ").globals())
     }
 
     @Test

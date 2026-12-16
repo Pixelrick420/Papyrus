@@ -63,7 +63,7 @@ object TextSniffer {
         }
 
         if (text.isEmpty()) return false
-        val unexpected = text.count { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }
+        val unexpected = text.count { it.isDisqualifyingControl() }
         return unexpected.toDouble() / text.length <= MAX_CONTROL_RATIO
     }
 
@@ -74,4 +74,7 @@ object TextSniffer {
         val next = bytes[magic.size].toInt() and 0xFF
         next in 0x30..0x39 || next < 0x20 || next > 0x7E
     }
+
+    private fun Char.isDisqualifyingControl(): Boolean =
+        isISOControl() && this != '\n' && this != '\r' && this != '\t' && this != '\u001B' && this != '\b' && this != '\u000C'
 }

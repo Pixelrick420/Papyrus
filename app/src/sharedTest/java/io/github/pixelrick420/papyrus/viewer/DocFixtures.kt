@@ -7,7 +7,7 @@ internal object DocFixtures {
 
     fun streamFactory(bytes: ByteArray): () -> java.io.InputStream = { ByteArrayInputStream(bytes) }
 
-    class Piece(val text: String, val compressed: Boolean = true)
+    class Piece(val text: String, val compressed: Boolean = true, val rawBytes: ByteArray? = null)
 
     class TablePart(val pair: Int, val bytes: ByteArray, val lcb: Int = bytes.size)
 
@@ -38,7 +38,8 @@ internal object DocFixtures {
             val bytes = encode(spec)
             val fc = if (spec.compressed) (offset.toLong() shl 1) or FC_COMPRESSED else offset.toLong()
             offset += bytes.size
-            LaidOut(bytes, fc, spec.text.length)
+            val chars = spec.rawBytes?.size ?: spec.text.length
+            LaidOut(bytes, fc, chars)
         }
         val pcdt = clxOverride ?: pcdt(laid)
         val clx = (if (prcPrefix) prcChunk() else ByteArray(0)) + pcdt
@@ -49,7 +50,7 @@ internal object DocFixtures {
             tableEnd += part.bytes.size
         }
         val fib = buildFib(
-            ccpText = ccpText ?: specs.sumOf { it.text.length },
+            ccpText = ccpText ?: specs.sumOf { it.rawBytes?.size ?: it.text.length },
             wIdent = wIdent,
             nFib = nFib,
             flags = flags,
@@ -90,12 +91,11 @@ internal object DocFixtures {
 
     private class LaidOut(val bytes: ByteArray, val fc: Long, val chars: Int)
 
-    private fun encode(piece: Piece): ByteArray =
-        if (piece.compressed) {
-            ByteArray(piece.text.length) { compressedByte(piece.text[it]).toByte() }
-        } else {
-            piece.text.toByteArray(Charsets.UTF_16LE)
-        }
+    private fun encode(piece: Piece): ByteArray = piece.rawBytes ?: if (piece.compressed) {
+        ByteArray(piece.text.length) { compressedByte(piece.text[it]).toByte() }
+    } else {
+        piece.text.toByteArray(Charsets.UTF_16LE)
+    }
 
     // Inverse of the extractor's FcCompressed mapping. Unencodable characters fail the fixture
     // loudly: a compressed piece never carried them in the first place.

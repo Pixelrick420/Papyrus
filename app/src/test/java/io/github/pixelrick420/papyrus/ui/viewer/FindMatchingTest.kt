@@ -61,6 +61,27 @@ class FindMatchingTest {
     }
 
     @Test
+    fun `nfc and nfd text forms match each other`() {
+        val composed = "caf\u00E9"
+        val decomposed = "cafe\u0301"
+        assertEquals(listOf(0..3), findMatchRanges(composed, decomposed))
+        assertEquals(listOf(0..4), findMatchRanges(decomposed, composed))
+    }
+
+    @Test
+    fun `whitespace query matches spaces`() {
+        assertEquals(listOf(1..1, 3..3), findMatchRanges("a b c", " "))
+    }
+
+    @Test
+    fun `astral characters match by code point`() {
+        val text = "A\uD835\uDC00B"
+        val ranges = findMatchRanges(text, "\uD835\uDC00")
+        assertEquals(1, ranges.size)
+        assertEquals("\uD835\uDC00", text.substring(ranges[0].first, ranges[0].last + 1))
+    }
+
+    @Test
     fun `searching for unrendered link destination highlights rendered link text`() {
         val theme = io.noties.markwon.core.MarkwonTheme.emptyBuilder().build()
         val linkSpan = io.noties.markwon.core.spans.LinkSpan(theme, "actual-link") { _, _ -> }

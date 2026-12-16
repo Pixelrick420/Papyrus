@@ -19,6 +19,10 @@ class DocTextExtractorTest {
 
     private fun paragraphs(vararg texts: String) = texts.map { OfficeBlock.Paragraph(it) }
 
+    private fun rawCompressed(bytes: ByteArray): String = buildString(bytes.size) {
+        for (b in bytes) append((b.toInt() and 0xFF).toChar())
+    }
+
     @Test
     fun `single compressed piece extracts its text`() {
         val bytes = DocFixtures.doc("Hello, world")
@@ -76,6 +80,28 @@ class DocTextExtractorTest {
         val bytes = DocFixtures.doc(text)
 
         assertEquals(paragraphs(text), extract(bytes))
+    }
+
+    @Test
+    fun `compressed windows-1252 control range maps every byte`() {
+        val expected = charArrayOf(
+            '\u20AC', '\uFFFD', '\u201A', '\u0192', '\u201E', '\u2026', '\u2020', '\u2021',
+            '\u02C6', '\u2030', '\u0160', '\u2039', '\u0152', '\uFFFD', '\u017D', '\uFFFD',
+            '\uFFFD', '\u2018', '\u2019', '\u201C', '\u201D', '\u2022', '\u2013', '\u2014',
+            '\u02DC', '\u2122', '\u0161', '\u203A', '\u0153', '\uFFFD', '\u017E', '\u0178',
+        )
+        val bytes = ByteArray(32) { (0x80 + it).toByte() }
+        val doc = DocFixtures.doc(pieces = listOf(DocFixtures.Piece("", compressed = true, rawBytes = bytes)))
+
+        assertEquals(paragraphs(String(expected)), extract(doc))
+    }
+
+    @Test
+    fun `compressed euro sign survives extraction`() {
+        val euro = byteArrayOf(0x80.toByte())
+        val doc = DocFixtures.doc(pieces = listOf(DocFixtures.Piece("Cost " + String(euro, Charsets.ISO_8859_1) + "5", compressed = true)))
+
+        assertEquals(paragraphs("Cost €5"), extract(doc))
     }
 
     @Test

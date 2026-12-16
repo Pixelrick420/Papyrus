@@ -27,8 +27,10 @@ private fun maskNonMathDollars(source: String): String {
     var pos = 0
     var fence: Char? = null
     var fenceLength = 0
+    var listItem = false
     while (pos < source.length) {
         val lineEnd = source.indexOf('\n', pos).let { if (it < 0) source.length else it }
+        val line = source.substring(pos, lineEnd).trimEnd('\r')
         var indent = pos
         while (indent < lineEnd && source[indent] == ' ') indent++
         val marker = source.getOrNull(indent)
@@ -41,7 +43,7 @@ private fun maskNonMathDollars(source: String): String {
             } else {
                 blank(pos, lineEnd)
             }
-        } else if (indent - pos >= 4) {
+        } else if (indent - pos >= 4 && !listItem) {
             blank(pos, lineEnd)
         } else if (marker == '`' || marker == '~') {
             var end = indent
@@ -50,6 +52,15 @@ private fun maskNonMathDollars(source: String): String {
                 fence = marker
                 fenceLength = end - indent
                 blank(pos, lineEnd)
+            }
+        }
+        if (fence == null) {
+            if (line.isBlank()) {
+                listItem = false
+            } else if (isListItemLine(line)) {
+                listItem = true
+            } else if (indent == pos) {
+                listItem = false
             }
         }
         pos = if (lineEnd < source.length) lineEnd + 1 else source.length
@@ -116,19 +127,30 @@ private fun destinationEnd(source: String, start: Int): Int {
     var i = start
     if (source.getOrNull(i) == '<') {
         val close = source.indexOf('>', i + 1)
-        if (close < 0) return source.length
+        if (close < 0 || close >= source.indexOf('\n', start).let { if (it < 0) source.length else it }) return start
         i = close + 1
     }
     var depth = 1
-    while (i < source.length) {
+    val lineEnd = source.indexOf('\n', start).let { if (it < 0) source.length else it }
+    while (i < lineEnd) {
         when (source[i]) {
             '\\' -> i++
+            ' ', '\t' -> return start
             '(' -> depth++
             ')' -> if (--depth == 0) return i + 1
         }
         i++
     }
-    return source.length
+    return start
+}
+
+private fun isListItemLine(line: String): Boolean {
+    val trimmed = line.trimStart()
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("+ ")) return true
+    var i = 0
+    while (i < trimmed.length && trimmed[i].isDigit()) i++
+    if (i == 0 || i >= trimmed.length) return false
+    return (trimmed[i] == '.' || trimmed[i] == ')') && i + 1 < trimmed.length && trimmed[i + 1] == ' '
 }
 
 class LatexSpanFactory(

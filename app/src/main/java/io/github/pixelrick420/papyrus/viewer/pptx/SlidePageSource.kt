@@ -249,6 +249,7 @@ internal class SlidePageSource private constructor(
         )
         val list = displayListOf(index, slide)
         val decoded = HashMap<String, Bitmap?>()
+        val decodeWidthPx = (size.width * region.scale).roundToInt()
         return SoftwareCanvas.renderRegion(
             list = list,
             region = region,
@@ -256,7 +257,7 @@ internal class SlidePageSource private constructor(
                 ref.bitmap ?: if (decoded.containsKey(ref.key)) {
                     decoded[ref.key]
                 } else {
-                    images.load(File(ref.key), region.widthPx)?.bitmap.also { decoded[ref.key] = it }
+                    images.load(File(ref.key), decodeWidthPx)?.bitmap.also { decoded[ref.key] = it }
                 }
             },
             fonts = fonts,

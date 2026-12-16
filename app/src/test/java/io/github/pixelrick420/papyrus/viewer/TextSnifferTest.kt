@@ -24,6 +24,13 @@ class TextSnifferTest {
     }
 
     @Test
+    fun `ansi escape backspace and form feed are treated as text controls`() {
+        assertTrue(sniff("plain\u001B[31mred\u001B[0m\n"))
+        assertTrue(sniff("over\b_\n"))
+        assertTrue(sniff("page\u000Cnext\n"))
+    }
+
+    @Test
     fun `a BOM-prefixed utf-8 file is text`() {
         assertTrue(sniff(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "hello".toByteArray()))
     }
