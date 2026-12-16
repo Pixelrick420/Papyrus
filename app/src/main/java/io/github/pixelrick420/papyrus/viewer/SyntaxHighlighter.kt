@@ -127,6 +127,12 @@ private class Scanner(
     private val n = text.length
     private var pos = 0
     private var lineStart = true
+    private var lineEndFrom = -1
+    private var lineEndAt = -1
+    private var failedParenFrom = Int.MAX_VALUE
+    private var failedParenLineEnd = -1
+    private var failedBraceFrom = Int.MAX_VALUE
+    private var failedBraceLineEnd = -1
 
     fun run(startState: Int): Int {
         var state = startState
@@ -232,8 +238,12 @@ private class Scanner(
     }
 
     private fun lineEnd(from: Int): Int {
+        if (lineEndFrom >= 0 && from >= lineEndFrom && from <= lineEndAt) return lineEndAt
         val e = text.indexOf('\n', from)
-        return if (e < 0) n else e
+        val value = if (e < 0) n else e
+        lineEndFrom = from
+        lineEndAt = value
+        return value
     }
 
     private fun quoted() {
@@ -416,19 +426,32 @@ private class Scanner(
         val c = text[i]
         when {
             c == '{' -> {
+                val end = lineEnd(i)
+                val limit = minOf(end, i + MAX_VARIABLE_SCAN)
+                if (i >= failedBraceFrom && end == failedBraceLineEnd) return false
                 val close = text.indexOf('}', i)
-                if (close < 0 || close > lineEnd(i)) return false
+                if (close < 0 || close > limit) {
+                    failedBraceFrom = i
+                    failedBraceLineEnd = end
+                    return false
+                }
                 i = close + 1
             }
             c == '(' && lang.parenVariables -> {
-                var depth = 0
                 val end = lineEnd(i)
-                while (i < end) {
+                val limit = minOf(end, i + MAX_VARIABLE_SCAN)
+                if (i >= failedParenFrom && end == failedParenLineEnd) return false
+                var depth = 0
+                while (i < limit) {
                     if (text[i] == '(') depth++
                     if (text[i] == ')' && --depth == 0) break
                     i++
                 }
-                if (i >= end) return false
+                if (i >= limit || depth != 0) {
+                    failedParenFrom = pos + 1
+                    failedParenLineEnd = end
+                    return false
+                }
                 i++
             }
             c.isLetter() || c == '_' -> {
@@ -581,5 +604,6 @@ private const val NUL = '\u0000'
 private const val IMPORTANT_LENGTH = 10
 private const val ESCAPED_CHAR_REACH = 12
 private const val ENTITY_REACH = 12
+private const val MAX_VARIABLE_SCAN = 8_192
 private const val SPECIAL_VARIABLES = "@*#?!\$-&"
 private const val KEY_PUNCTUATION = "_.-/\$@"

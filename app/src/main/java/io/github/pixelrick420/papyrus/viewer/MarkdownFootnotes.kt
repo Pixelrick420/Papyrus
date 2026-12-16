@@ -101,12 +101,22 @@ object MarkdownFootnotes {
         // An entry can refer to another, so the list is read as it grows; what nothing refers to comes last.
         val entries = HashMap<String, List<String>>()
         var done = 0
+        var scanIndex = 0
+        val keys = definitions.keys.toList()
         while (true) {
             while (done < order.size) {
                 val id = order[done++]
                 entries[id] = definitions.getValue(id).map { markReferences(it, ::number) }
             }
-            val unreferenced = definitions.keys.firstOrNull { it !in numbers } ?: break
+            var unreferenced: String? = null
+            while (scanIndex < keys.size) {
+                val candidate = keys[scanIndex++]
+                if (candidate !in numbers) {
+                    unreferenced = candidate
+                    break
+                }
+            }
+            if (unreferenced == null) break
             number(unreferenced)
         }
 

@@ -265,4 +265,27 @@ class MarkdownFootnotesTest {
         assertEquals(2, hits.size)
         assertTrue(hits[1] > out.indexOf("## Footnotes"))
     }
+
+    @Test
+    fun `many unreferenced definitions are appended in order without quadratic rescans`() {
+        val count = 40_000
+        val body = buildString {
+            append("Start\n\n")
+            for (i in 1..count) {
+                append("[^n")
+                append(i)
+                append("]: Note ")
+                append(i)
+                append('\n')
+            }
+        }
+
+        val started = System.nanoTime()
+        val out = MarkdownFootnotes.transform(body)
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+
+        assertTrue("transform took ${'$'}elapsedMs ms", elapsedMs < 4_000)
+        assertTrue(out.contains("1. Note 1 ["))
+        assertTrue(out.contains("40000. Note 40000 ["))
+    }
 }

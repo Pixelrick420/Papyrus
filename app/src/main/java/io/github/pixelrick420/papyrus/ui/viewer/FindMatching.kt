@@ -32,6 +32,7 @@ fun findMatchRanges(text: CharSequence, query: String): List<IntRange> {
 fun findMatchRanges(text: String, spans: List<TextSpan>, query: String): List<IntRange> {
     val direct = findMatchRanges(text, query)
     if (spans.isEmpty() || query.isEmpty()) return direct
+    val sortedDirect = direct.sortedWith(compareBy<IntRange> { it.first }.thenBy { it.last })
     val spanMatches = ArrayList<IntRange>()
     for (span in spans) {
         val link = span.format.link ?: continue
@@ -40,13 +41,11 @@ fun findMatchRanges(text: String, spans: List<TextSpan>, query: String): List<In
         val end = span.end.coerceIn(start, text.length)
         if (end <= start) continue
         val range = start until end
-        val alreadyCovered = direct.any { it.first < end && it.last >= start }
-        if (!alreadyCovered && !spanMatches.any { it.first == range.first && it.last == range.last }) {
-            spanMatches += range
-        }
+        if (overlaps(sortedDirect, range) || spanMatches.any { it.first == range.first && it.last == range.last }) continue
+        spanMatches += range
     }
     if (spanMatches.isEmpty()) return direct
-    return (direct + spanMatches).sortedWith(compareBy<IntRange> { it.first }.thenBy { it.last })
+    return mergeRanges(sortedDirect, spanMatches)
 }
 
 private fun findNormalizedRanges(text: String, query: String): List<IntRange> {
@@ -101,6 +100,7 @@ private fun findHiddenSpanMatches(
     query: String,
     directMatches: List<IntRange>,
 ): List<IntRange> {
+    val sortedDirect = directMatches.sortedWith(compareBy<IntRange> { it.first }.thenBy { it.last })
     val results = ArrayList<IntRange>()
     val spans = spanned.getSpans(0, spanned.length, Any::class.java)
     for (span in spans) {
@@ -110,12 +110,32 @@ private fun findHiddenSpanMatches(
         val end = spanned.getSpanEnd(span)
         if (end <= start) continue
         val range = start until end
-        val alreadyCovered = directMatches.any { it.first < end && it.last >= start }
-        if (!alreadyCovered && !results.any { it.first == range.first && it.last == range.last }) {
-            results += range
-        }
+        if (overlaps(sortedDirect, range) || results.any { it.first == range.first && it.last == range.last }) continue
+        results += range
     }
     return results
+}
+
+private fun overlaps(sortedRanges: List<IntRange>, range: IntRange): Boolean {
+    var low = 0
+    var high = sortedRanges.size - 1
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        val candidate = sortedRanges[mid]
+        when {
+            candidate.last < range.first -> low = mid + 1
+            candidate.first > range.last -> high = mid - 1
+            else -> return true
+        }
+    }
+    return false
+}
+
+private fun mergeRanges(sortedDirect: List<IntRange>, extras: List<IntRange>): List<IntRange> {
+    val merged = ArrayList<IntRange>(sortedDirect.size + extras.size)
+    merged.addAll(sortedDirect)
+    merged.addAll(extras.sortedWith(compareBy<IntRange> { it.first }.thenBy { it.last }))
+    return merged.sortedWith(compareBy<IntRange> { it.first }.thenBy { it.last })
 }
 
 internal fun extractSpanHiddenText(span: Any): String? {
