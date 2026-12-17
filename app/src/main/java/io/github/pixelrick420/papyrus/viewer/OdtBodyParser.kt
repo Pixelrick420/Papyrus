@@ -343,7 +343,8 @@ internal class OdtBodyParser(
         // "repeat 1000 empty cells" would add a thousand columns.
         val room = if (tableColumns > 0) (tableColumns - column).coerceAtLeast(1) else cellRepeat
         repeat(minOf(cellRepeat, room)) {
-            grid.openCellAt(column, content, cellColspan, MergeState.NONE).rowspan = cellRowspan
+            val slot = grid.openCellAt(column, content, cellColspan, MergeState.NONE)
+            slot.rowspan = cellRowspan
             if (cellRowspan > 1) {
                 for (c in column until column + cellColspan) {
                     verticalCoveredUntil[c] = rowIndex + cellRowspan - 1

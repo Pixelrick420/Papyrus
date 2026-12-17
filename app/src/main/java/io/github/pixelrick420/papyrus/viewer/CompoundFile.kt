@@ -62,7 +62,8 @@ internal class CompoundFile(private val openStream: () -> InputStream, knownLeng
             throw IOException("unsupported mini sector size")
         }
         miniCutoff = u32(header, MINI_CUTOFF_OFFSET)
-        totalSectors = ((fileLength - maxOf(HEADER_SIZE, sectorSize)) / sectorSize).toInt()
+        val dataBytes = (fileLength - maxOf(HEADER_SIZE, sectorSize)).coerceAtLeast(0)
+        totalSectors = ((dataBytes + sectorSize - 1) / sectorSize).toInt()
         if (totalSectors < 1) throw IOException("compound file has no sectors")
 
         val perFat = sectorSize / 4
@@ -134,7 +135,7 @@ internal class CompoundFile(private val openStream: () -> InputStream, knownLeng
     /** Forward-only stream reader: one open handle serves a whole sequential decryption pass. */
     inner class Reader internal constructor(private val path: String, private val entry: Entry) : Closeable {
         private val cached = cachedStreams[path.lowercase()]
-        private val input: InputStream? = if (cached == null) openStream() else null
+        private var input: InputStream? = if (cached == null) openStream() else null
         private var streamPosition = 0L
         private var filePosition = 0L
         private var closed = false
@@ -145,9 +146,16 @@ internal class CompoundFile(private val openStream: () -> InputStream, knownLeng
             if (length == 0) return ByteArray(0)
             cached?.let { return it.copyOfRange(offset.toInt(), offset.toInt() + length) }
             if (offset < streamPosition) throw IOException("reader requires forward-only reads")
+            var stream = input ?: throw IOException("reader is closed")
+            val chunks = chunksFor(entry, offset, length).sortedBy { it.fileOffset }
+            if (chunks.firstOrNull()?.let { it.fileOffset < filePosition } == true) {
+                stream.close()
+                stream = openStream()
+                input = stream
+                filePosition = 0L
+            }
             val out = ByteArray(length)
-            val stream = input ?: throw IOException("reader is closed")
-            filePosition = copyChunks(chunksFor(entry, offset, length), out, stream, filePosition)
+            filePosition = copyChunks(chunks, out, stream, filePosition)
             streamPosition = offset + length
             return out
         }
@@ -363,11 +371,12 @@ internal class CompoundFile(private val openStream: () -> InputStream, knownLeng
                 var pos = 0L
                 for (i in order) {
                     val off = sectorOffset(sectors[i])
-                    if (off < 0 || off + sectorSize > fileLength) throw IOException("read past end of file")
+                    if (off < 0 || off >= fileLength) throw IOException("read past end of file")
                     if (off < pos) throw IOException("overlapping sectors")
+                    val available = minOf(sectorSize.toLong(), fileLength - off).toInt()
                     skipFully(input, off - pos)
-                    readFully(input, buffer, (i - cursor) * sectorSize, sectorSize)
-                    pos = off + sectorSize
+                    readFully(input, buffer, (i - cursor) * sectorSize, available)
+                    pos = off + available
                 }
             }
             for (i in cursor until end) visit(buffer, (i - cursor) * sectorSize)

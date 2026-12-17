@@ -770,6 +770,15 @@ class OfficeEncryptionTest {
     }
 
     @Test
+    fun `deriveKey rejects unsupported key bit counts`() {
+        val hash = "hash".toByteArray()
+        val blockKey = byteArrayOf(1, 2, 3)
+
+        assertThrows(IOException::class.java) { OfficeEncryption.deriveKey(hash, blockKey, "SHA1", 800_000_000) }
+        assertThrows(IOException::class.java) { OfficeEncryption.deriveKey(hash, blockKey, "SHA1", Int.MAX_VALUE - 8) }
+    }
+
+    @Test
     fun `an ooxml first entry keeps a later odf manifest from prompting`() {
         val bytes = withFirstZipEntry(unsupportedOdf(), "[Content_Types].xml", "<Types/>".toByteArray())
 

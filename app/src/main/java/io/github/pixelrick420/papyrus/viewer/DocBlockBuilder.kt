@@ -22,6 +22,7 @@ internal class DocBlockBuilder(private val maxBlocks: Int, lists: DocListTables 
 
     /** Open fields, outermost first: an instruction (between 0x13 and 0x14) is not content. */
     private val fields = ArrayDeque<Field>()
+    private var droppedFields = 0
     private val counters = DocListCounters(lists)
     private var state = State.PARA
     private var tableUsable = true
@@ -75,7 +76,11 @@ internal class DocBlockBuilder(private val maxBlocks: Int, lists: DocListTables 
         when (ch) {
             FIELD_BEGIN -> {
                 flushChunk(run.format)
-                if (fields.size < MAX_FIELD_DEPTH) fields.addLast(Field())
+                if (fields.size < MAX_FIELD_DEPTH) {
+                    fields.addLast(Field())
+                } else {
+                    droppedFields++
+                }
                 return
             }
             FIELD_SEPARATOR -> {
@@ -85,7 +90,11 @@ internal class DocBlockBuilder(private val maxBlocks: Int, lists: DocListTables 
             }
             FIELD_END -> {
                 flushChunk(run.format)
-                if (fields.isNotEmpty()) fields.removeLast()
+                if (droppedFields > 0) {
+                    droppedFields--
+                } else if (fields.isNotEmpty()) {
+                    fields.removeLast()
+                }
                 return
             }
             // Marks are honoured even inside a field instruction: structure survives a
@@ -164,6 +173,7 @@ internal class DocBlockBuilder(private val maxBlocks: Int, lists: DocListTables 
                 cellParagraphStart = 0
                 endParagraphIn(paragraph, para)
                 continuation = false
+                if (row.size >= MAX_TABLE_COLUMNS) throw DocumentTooLargeException()
                 row += linked(paragraph.snapshot())
                 paragraph.clear()
                 cell.clear()
@@ -186,6 +196,7 @@ internal class DocBlockBuilder(private val maxBlocks: Int, lists: DocListTables 
     private fun endCell(para: DocParaProps?) {
         endParagraphIn(cell, para)
         continuation = false
+        if (row.size >= MAX_TABLE_COLUMNS) throw DocumentTooLargeException()
         row += linked(cell.snapshot(::isNewline))
         cell.clear()
         cellParagraphStart = 0

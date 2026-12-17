@@ -27,6 +27,8 @@ import javax.crypto.spec.SecretKeySpec
 
 class DocumentPasswordException : IOException("Password-protected document")
 
+class DocumentTooLargeException : IOException("Document too large")
+
 private class InvalidDeflateException : IOException("invalid deflate stream")
 
 internal fun localSourceFile(uri: String): File? = runCatching {
@@ -287,7 +289,7 @@ object OfficeEncryption {
                     "encryptedKey" -> {
                         info.spinCount = attr(parser, "spinCount")?.toIntOrNull() ?: 0
                         info.hashName = attr(parser, "hashAlgorithm") ?: info.hashName
-                        info.keyBits = attr(parser, "keyBits")?.toIntOrNull() ?: info.keyBits
+                        info.keyBits = validatedKeyBits(attr(parser, "keyBits")?.toIntOrNull() ?: info.keyBits)
                         info.passwordSalt = decodeBase64(attr(parser, "saltValue"))
                         info.encryptedVerifierHashInput = decodeBase64(attr(parser, "encryptedVerifierHashInput"))
                         info.encryptedVerifierHashValue = decodeBase64(attr(parser, "encryptedVerifierHashValue"))
@@ -562,17 +564,21 @@ object OfficeEncryption {
     }
 
     internal fun deriveKey(h: ByteArray, blockKey: ByteArray, hashName: String, keyBits: Int): ByteArray {
-        if (keyBits <= 0 || keyBits % 8 != 0) throw IOException("invalid key size")
+        val length = validatedKeyBits(keyBits) / 8
         val md = MessageDigest.getInstance(jcaHash(hashName))
         md.update(h)
         md.update(blockKey)
         val digest = md.digest()
-        val length = keyBits / 8
         return if (length <= digest.size) {
             digest.copyOf(length)
         } else {
             digest + ByteArray(length - digest.size) { 0x36 }
         }
+    }
+
+    private fun validatedKeyBits(keyBits: Int): Int {
+        if (keyBits !in ALLOWED_KEY_BITS) throw IOException("invalid key size")
+        return keyBits
     }
 
     internal fun pbkdf2Sha1(
@@ -814,6 +820,7 @@ private const val KDF_CHECK_INTERVAL = 4096
 private const val MAX_PBKDF2_ITERATIONS = 1_000_000
 
 /** AES-256, the only cipher accepted; a longer derived key only multiplies the work before the cipher rejects it. */
+private val ALLOWED_KEY_BITS = setOf(128, 192, 256)
 private const val ODF_KEY_BYTES = 32
 private const val MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 private const val MAX_ENTRY_BYTES = 64 * 1024 * 1024

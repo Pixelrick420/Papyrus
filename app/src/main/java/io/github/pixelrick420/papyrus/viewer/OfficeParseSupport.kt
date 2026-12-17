@@ -10,6 +10,8 @@ internal typealias ParserFactory = (InputStream) -> XmlPullParser
 /** A single cell cannot usefully span more columns than this; a bigger value is a bad file. */
 internal const val MAX_MERGE_SPAN = 64
 
+internal const val MAX_TABLE_COLUMNS = 1_024
+
 internal const val COMMENT_RANGE_FILL = 0xFFF2CC
 internal const val COMMENT_MARKER_FILL = 0xFFD966
 
@@ -69,25 +71,34 @@ internal class Grid {
     var row = mutableListOf<Slot>()
 
     private val mergeOrigins = HashMap<Int, Slot>()
+    private var rowLimitReached = false
 
     val isEmpty: Boolean get() = row.isEmpty()
 
     fun startRow() {
         row = mutableListOf()
+        rowLimitReached = false
     }
 
     // Only depth-1 rows are committed, so nesting cannot multiply the row count.
     fun commitRow(rowLimit: Int): Boolean {
-        if (row.isNotEmpty() && rows.size < rowLimit) rows += row.toList()
+        if (row.isNotEmpty() && rows.size < rowLimit) {
+            rows += row.toList()
+        } else if (row.isNotEmpty()) {
+            rowLimitReached = true
+        }
         // A merge that no longer reaches this row is over; without pruning, a ragged table could
         // resurrect a stale origin and hand a fresh cell an inflated rowspan.
         val placed = row.mapTo(HashSet()) { it.column }
         mergeOrigins.keys.retainAll(placed)
         row = mutableListOf()
-        return rows.size < rowLimit
+        return !rowLimitReached
     }
 
     fun openCellAt(column: Int, content: CellContent, colspan: Int, merge: MergeState): Slot {
+        if (column >= MAX_TABLE_COLUMNS || column + colspan > MAX_TABLE_COLUMNS) {
+            throw DocumentTooLargeException()
+        }
         val origin = mergeOrigins[column]
         if (merge == MergeState.CONTINUE && origin != null) {
             origin.rowspan++

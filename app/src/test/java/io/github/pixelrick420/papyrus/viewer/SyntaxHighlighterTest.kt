@@ -295,4 +295,25 @@ class SyntaxHighlighterTest {
         assertEquals(0, parenTokens.size)
         assertEquals(0, braceTokens.size)
     }
+
+    @Test
+    fun `unclosed variable scans remain bounded on large input`() {
+        val shell = language("a.sh")
+        val make = language("Makefile")
+        val paren = "${'$'}(" + "a".repeat(200_000)
+        val brace = "${'$'}{" + "a".repeat(200_000)
+
+        val parenStart = System.nanoTime()
+        val parenTokens = SyntaxHighlighter.tokenize(make, paren)
+        val parenMs = (System.nanoTime() - parenStart) / 1_000_000
+
+        val braceStart = System.nanoTime()
+        val braceTokens = SyntaxHighlighter.tokenize(shell, brace)
+        val braceMs = (System.nanoTime() - braceStart) / 1_000_000
+
+        assertTrue("paren scan took ${'$'}parenMs ms", parenMs < 2_000)
+        assertTrue("brace scan took ${'$'}braceMs ms", braceMs < 2_000)
+        assertEquals(0, parenTokens.size)
+        assertEquals(0, braceTokens.size)
+    }
 }

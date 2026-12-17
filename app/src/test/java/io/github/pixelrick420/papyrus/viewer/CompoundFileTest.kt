@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -86,6 +87,80 @@ class CompoundFileTest {
 
         assertEquals(payload.size.toLong(), cfb.streamSize("Payload"))
         assertArrayEquals(payload, cfb.read("Payload", 0, payload.size))
+    }
+
+    @Test
+    fun `tolerates a truncated last sector`() {
+        val payload = ByteArray(100) { (it * 7).toByte() }
+        val bytes = DocFixtures.compound(mapOf("Payload" to payload))
+        val truncated = bytes.copyOf(bytes.size - 13)
+
+        val cfb = CompoundFile(DocFixtures.streamFactory(truncated), truncated.size.toLong())
+
+        assertArrayEquals(payload, cfb.read("Payload", 0, payload.size))
+    }
+
+    @Test
+    fun `reads a stream whose sector chain is fragmented`() {
+        val a = ByteArray(5000) { (it + 1).toByte() }
+        val b = ByteArray(5000) { (it + 50).toByte() }
+        val bytes = DocFixtures.compound(linkedMapOf("A" to a, "B" to b))
+        val sectorSize = 512
+        val headerSize = 512
+        val fatOff = DocFixtures.firstFatSectorOffset(bytes, sectorSize)
+        fun sectorOff(id: Int) = headerSize + id * sectorSize
+        fun readFat(i: Int): Int {
+            val o = fatOff + i * 4
+            return (bytes[o].toInt() and 0xFF) or ((bytes[o + 1].toInt() and 0xFF) shl 8) or
+                ((bytes[o + 2].toInt() and 0xFF) shl 16) or ((bytes[o + 3].toInt() and 0xFF) shl 24)
+        }
+        fun writeFat(i: Int, v: Int) {
+            val o = fatOff + i * 4
+            bytes[o] = (v and 0xFF).toByte()
+            bytes[o + 1] = ((v shr 8) and 0xFF).toByte()
+            bytes[o + 2] = ((v shr 16) and 0xFF).toByte()
+            bytes[o + 3] = ((v shr 24) and 0xFF).toByte()
+        }
+        val dirStart = u32(bytes, 0x30).toInt()
+        val dirOff = sectorOff(dirStart)
+        var aEntry = -1
+        for (i in 0 until 32) {
+            val e = dirOff + i * 128
+            if (e + 128 > bytes.size) break
+            val nameLen = ((bytes[e + 0x40].toInt() and 0xFF) or ((bytes[e + 0x41].toInt() and 0xFF) shl 8))
+            if (nameLen == 4 && bytes[e].toInt() == 'A'.code && bytes[e + 2].toInt() == 0) {
+                aEntry = e
+                break
+            }
+        }
+        assertTrue("A entry not found", aEntry >= 0)
+        val aStart = u32(bytes, aEntry + 0x74).toInt()
+        val second = readFat(aStart)
+        val third = readFat(second)
+        assertTrue("A should span sectors", second >= 0 && third >= 0)
+        val secA = bytes.copyOfRange(sectorOff(aStart), sectorOff(aStart) + sectorSize)
+        val secB = bytes.copyOfRange(sectorOff(second), sectorOff(second) + sectorSize)
+        secB.copyInto(bytes, sectorOff(aStart))
+        secA.copyInto(bytes, sectorOff(second))
+        writeFat(second, aStart)
+        writeFat(aStart, third)
+        putU32(bytes, aEntry + 0x74, second.toLong())
+
+        val cfb = CompoundFile(DocFixtures.streamFactory(bytes), bytes.size.toLong())
+
+        assertArrayEquals(a, cfb.read("A", 0, a.size))
+        assertArrayEquals(b, cfb.read("B", 0, b.size))
+    }
+
+    @Test
+    fun `rejects a truncated file`() {
+        val payload = ByteArray(100) { (it * 3).toByte() }
+        val bytes = DocFixtures.compound(mapOf("Payload" to payload))
+        val truncated = bytes.copyOf(600)
+
+        assertThrows(IOException::class.java) {
+            CompoundFile(DocFixtures.streamFactory(truncated), truncated.size.toLong()).read("Payload", 0, payload.size)
+        }
     }
 
     private class CountingStreams(private val bytes: ByteArray) {

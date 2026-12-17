@@ -54,6 +54,7 @@ import io.github.pixelrick420.papyrus.viewer.DelimitedFile
 import io.github.pixelrick420.papyrus.viewer.DEFAULT_ASPECT
 import io.github.pixelrick420.papyrus.viewer.DocTextExtractor
 import io.github.pixelrick420.papyrus.viewer.DocumentPasswordException
+import io.github.pixelrick420.papyrus.viewer.DocumentTooLargeException
 import io.github.pixelrick420.papyrus.viewer.EpubExtractor
 import io.github.pixelrick420.papyrus.viewer.EpubProtectedException
 import io.github.pixelrick420.papyrus.viewer.OutlineEntry
@@ -934,6 +935,8 @@ class ViewerViewModel(
     private fun failureFor(e: Exception): ViewerContent.Failed = when (e) {
         is PdfPasswordException, is DocumentPasswordException ->
             ViewerContent.Failed(UiText(R.string.viewer_error_password))
+        is DocumentTooLargeException ->
+            ViewerContent.Failed(UiText(R.string.viewer_error_too_large))
         // Dropped SAF grant: offer a re-pick rather than only reporting the failure.
         is SecurityException -> {
             _state.update { it.copy(needsRegrant = true) }

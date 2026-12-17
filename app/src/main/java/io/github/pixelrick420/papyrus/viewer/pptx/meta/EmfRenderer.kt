@@ -61,7 +61,9 @@ internal class EmfRenderer(
         val drawing = EmfDrawing(page, maxEdgePx, maxPixels)
 
         reader.seek(headerSize)
+        var recordCount = 0
         while (reader.remaining >= RECORD_HEADER_BYTES) {
+            if (++recordCount > MAX_RECORDS) break
             val type = reader.u32().toInt()
             val size = reader.u32().toInt()
             if (size < RECORD_HEADER_BYTES || size > reader.remaining + RECORD_HEADER_BYTES) break
@@ -87,6 +89,7 @@ internal class EmfRenderer(
         const val HEADER_BYTES = 88
         const val SIGNATURE = 0x464D4520L
         const val VERSION = 0x00010000L
+        const val MAX_RECORDS = 200_000
         const val EMF_PLUS_PLACEHOLDER = "EMF+ image not displayed"
     }
 }
