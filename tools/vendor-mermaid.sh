@@ -32,3 +32,16 @@ rm "$clock.bak"
 # Edit 2: upstream generates this file during its Gradle build.
 printf 'package build.raft.mermaid.core\n\npublic const val MERMAID_NATIVE_VERSION: String = "%s"\n' "$VERSION" \
     > "$dest/build/raft/mermaid/core/NativeVersion.kt"
+
+# Edit 3: Kotlin 2.5 requires whitespace between a string literal and `else`.
+space_else() {
+    local file="$dest/$1" from="$2" to="$3"
+    grep -qF "$from" "$file" || { echo "pattern not found in $file: $from" >&2; exit 1; }
+    FROM="$from" TO="$to" perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{TO}/g' "$file"
+    grep -qF "$to" "$file" || { echo "replacement did not apply in $file: $to" >&2; exit 1; }
+}
+space_else build/raft/mermaid/core/FlowParser.kt '"markdown"else"text"' '"markdown" else "text"'
+space_else build/raft/mermaid/core/FlowParser.kt '"string"else"text"' '"string" else "text"'
+space_else build/raft/mermaid/core/StateParser.kt 'if(colon<0)""else target' 'if(colon<0) "" else target'
+space_else build/raft/mermaid/core/StateParser.kt '"Error: State name must be a single word."else"Expected single state identifier"' '"Error: State name must be a single word." else "Expected single state identifier"'
+space_else build/raft/mermaid/layout/simple/FlowStyle.kt '"3"else"1.5"' '"3" else "1.5"'

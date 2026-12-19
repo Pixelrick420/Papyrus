@@ -1,7 +1,7 @@
 [versions]
 agp = "9.5.3"
-kotlin-compose = "2.4.21"
-ksp = "2.3.14"
+kotlin-compose = "2.5.0"
+ksp = "2.3.15"
 detekt = "2.0.0-alpha.7"
 desugar-jdk-libs = "2.1.5"
 androidx-core = "1.16.0"

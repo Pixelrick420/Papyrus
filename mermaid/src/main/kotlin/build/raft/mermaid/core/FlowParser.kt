@@ -32,7 +32,7 @@ internal class FlowParser(private val source:String) {
                     val raw=text.drop(9).trim();val bracket=raw.indexOf('[')
                     val label=if(bracket>=0){requireFlow(raw.endsWith(']'),"Unclosed subgraph title");unquote(raw.substring(bracket+1,raw.length-1)).first}else unquote(raw).first
                     val id=if(bracket>=0)raw.take(bracket).trim() else if(label.any { it.isWhitespace() })"subGraph${groups.size+stack.size}" else label
-                    requireFlow(id.isNotBlank(),"Expected subgraph name");requireFlow(stack.none { it.id==id },"Duplicate or cyclic subgraph id");stack+=Group(id,label,if(unquote(if(bracket>=0)raw.substring(bracket+1,raw.length-1)else raw).second=="markdown")"markdown"else"text")
+                    requireFlow(id.isNotBlank(),"Expected subgraph name");requireFlow(stack.none { it.id==id },"Duplicate or cyclic subgraph id");stack+=Group(id,label,if(unquote(if(bracket>=0)raw.substring(bracket+1,raw.length-1)else raw).second=="markdown")"markdown" else "text")
                 }
                 text=="end" -> {
                     requireFlow(stack.isNotEmpty(),"Unexpected end")
@@ -148,7 +148,7 @@ internal class FlowParser(private val source:String) {
             requireFlow(text.startsWith('"') && text.endsWith('"'),"Unexpected token: got 'STR'")
             requireFlow(text.count { it=='"' }==2,"Expecting 'SQE' after quoted label")
         }
-        return (if(text.length>=2 && text.startsWith('"') && text.endsWith('"'))text.substring(1,text.length-1)else text) to if(text.startsWith('"'))"string"else"text"
+        return (if(text.length>=2 && text.startsWith('"') && text.endsWith('"'))text.substring(1,text.length-1)else text) to if(text.startsWith('"'))"string" else "text"
     }
     private inner class Chain(private val text:String){
         var at=0
