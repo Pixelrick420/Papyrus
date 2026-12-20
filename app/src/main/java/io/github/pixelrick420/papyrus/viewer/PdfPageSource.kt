@@ -81,7 +81,12 @@ class PdfPageSource private constructor(
     }
 
     override suspend fun loadAspectRatios(): List<Float> = withContext(dispatcher) {
-        List(pageCount) { loadAspectRatio(it) }.also { _aspectRatios.value = it }
+        val ratios = MutableList(pageCount) { DEFAULT_ASPECT }
+        for (index in 0 until pageCount) {
+            ratios[index] = loadAspectRatio(index)
+            _aspectRatios.value = ratios.toList()
+        }
+        ratios
     }
 
     internal suspend fun loadAspectRatio(index: Int): Float =

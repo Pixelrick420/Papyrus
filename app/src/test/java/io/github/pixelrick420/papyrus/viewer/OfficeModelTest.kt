@@ -164,6 +164,8 @@ class OfficeModelTest {
         assertEquals(0x00FF7F, parseHexColor("#00ff7f"))
         assertNull(parseHexColor("auto"))
         assertNull(parseHexColor("FFF"))
+        assertNull(parseHexColor("-00001"))
+        assertNull(parseHexColor("+00001"))
 
         val props = RunProps().also {
             it.color = COLOR_AUTO

@@ -13,11 +13,24 @@ internal data class ImageBounds(val width: Int, val height: Int) {
 
 internal object ImageSizing {
 
-    /** The largest power-of-two sample that still leaves at least [targetWidth] pixels of width. */
-    fun sampleSize(width: Int, targetWidth: Int): Int {
-        if (width <= 0 || targetWidth <= 0) return 1
+    fun sampleSize(width: Int, height: Int, targetWidth: Int, maxEdgePx: Int): Int {
+        if (width <= 0 || height <= 0 || targetWidth <= 0 || maxEdgePx <= 0) return 1
+        val target = targetWidth.coerceAtMost(maxEdgePx)
         var sample = 1
-        while (sample <= width / 2 && width / (sample * 2) >= targetWidth) sample *= 2
+        while (sample <= width / 2 && sample <= height / 2) {
+            val next = sample * 2
+            val w = width / next
+            val h = height / next
+            if (w > maxEdgePx || h > maxEdgePx) {
+                sample = next
+                continue
+            }
+            if (w < target) break
+            sample = next
+        }
+        while ((width / sample > maxEdgePx || height / sample > maxEdgePx) && sample < 1 shl 30) {
+            sample *= 2
+        }
         return sample
     }
 
@@ -41,12 +54,19 @@ internal class ImageCache(
 
     // `inJustDecodeBounds` is file I/O; a tiled picture asks for the same bounds twice per paint.
     private val boundsCache = LruCache<String, ImageBounds>(MAX_BOUNDS_ENTRIES)
+    private val failed = object : LruCache<String, Boolean>(MAX_BOUNDS_ENTRIES) {}
 
     /** The source size, or null for an unreadable or over-cap image, without allocating a bitmap. */
     fun bounds(file: File): ImageBounds? {
-        boundsCache.get(file.path)?.let { return it }
-        val bounds = boundsOf(file)?.takeIf { ImageSizing.withinCap(it, maxPixels) } ?: return null
-        boundsCache.put(file.path, bounds)
+        val path = file.path
+        if (failed.get(path) == true) return null
+        boundsCache.get(path)?.let { return it }
+        val bounds = boundsOf(file)?.takeIf { ImageSizing.withinCap(it, maxPixels) }
+        if (bounds == null) {
+            failed.put(path, true)
+            return null
+        }
+        boundsCache.put(path, bounds)
         return bounds
     }
 
@@ -55,10 +75,12 @@ internal class ImageCache(
      * request does not reuse a coarser decode.
      */
     fun load(file: File, targetWidthPx: Int): PictureImage? {
+        val path = file.path
+        if (failed.get(path) == true) return null
         val bounds = bounds(file) ?: return null
         val target = targetWidthPx.coerceIn(1, maxEdgePx)
-        val sample = ImageSizing.sampleSize(bounds.width, target)
-        val key = ImageKey(file.path, sample)
+        val sample = ImageSizing.sampleSize(bounds.width, bounds.height, target, maxEdgePx)
+        val key = ImageKey(path, sample)
         cache.get(key)?.let { return it }
         val bitmap = try {
             decode(file, sample)
@@ -66,7 +88,16 @@ internal class ImageCache(
             null
         } catch (_: RuntimeException) {
             null
-        } ?: return null
+        }
+        if (bitmap == null) {
+            failed.put(path, true)
+            return null
+        }
+        if (bitmap.allocationByteCount > budgetBytes) {
+            bitmap.recycle()
+            failed.put(path, true)
+            return null
+        }
         val image = PictureImage(bitmap, bounds)
         cache.put(key, image)
         return image
@@ -76,15 +107,18 @@ internal class ImageCache(
         if (evictAll) {
             cache.evictAll()
             boundsCache.evictAll()
+            failed.evictAll()
         } else {
             cache.trimToSize(cache.maxSize() / 2)
             boundsCache.trimToSize(boundsCache.maxSize() / 2)
+            failed.trimToSize(failed.maxSize() / 2)
         }
     }
 
     fun clear() {
         cache.evictAll()
         boundsCache.evictAll()
+        failed.evictAll()
     }
 
     private data class ImageKey(val path: String, val sample: Int)

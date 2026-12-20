@@ -242,12 +242,13 @@ internal class RunProps {
 
 internal fun parseHexColor(raw: String?): Int? {
     val hex = raw?.trim()?.removePrefix("#") ?: return null
-    if (hex.length != HEX_COLOR_LENGTH) return null
+    if (!HEX_COLOR.matches(hex)) return null
     return hex.toIntOrNull(HEX_RADIX)
 }
 
 private const val HEX_COLOR_LENGTH = 6
 private const val HEX_RADIX = 16
+private val HEX_COLOR = Regex("[0-9A-Fa-f]{6}")
 
 private val HIGHLIGHTS = mapOf(
     "yellow" to 0xFFFF00, "green" to 0x00FF00, "cyan" to 0x00FFFF, "magenta" to 0xFF00FF,

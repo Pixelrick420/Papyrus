@@ -10,8 +10,11 @@ private fun XmlPullParser.attr(name: String): String? = getAttributeValue(null, 
 
 // A span or repeat count: at least 1, and no more than [MAX_MERGE_SPAN], so a hostile file cannot
 // ask for thousands.
-private fun XmlPullParser.countAttr(name: String): Int =
-    getAttributeValue(null, name)?.toIntOrNull()?.coerceIn(1, MAX_MERGE_SPAN) ?: 1
+private fun XmlPullParser.countAttr(name: String, max: Int = MAX_MERGE_SPAN): Int =
+    getAttributeValue(null, name)?.toIntOrNull()?.coerceIn(1, max) ?: 1
+
+private const val MAX_TEXT_SPACES = 256
+private const val MAX_TABLE_ROW_REPEAT = 1_024
 
 /** ODT heading depth comes from an automatic style, so the attribute sits on the element here. */
 private fun XmlPullParser.outlineLevel(): Int =
@@ -74,6 +77,7 @@ internal class OdtBodyParser(
     // attribute, so there is no merge state to track here, only a column cursor to advance.
     private var column = 0
     private var tableUsable = true
+    private var rowRepeat = 1
 
     // How many <text:p>/<text:h> are open: only text inside one is content. A depth, not a flag, so a
     // nested frame's inner end tag does not switch off the outer paragraph's remaining text.
@@ -208,6 +212,7 @@ internal class OdtBodyParser(
             }
             "table:table-row" -> if (tableDepth == 1) {
                 // Depth 1 only, as in DOCX: a nested row must not reset the outer grid's in-progress row.
+                rowRepeat = p.countAttr("table:number-rows-repeated", MAX_TABLE_ROW_REPEAT)
                 grid.startRow()
                 column = 0
                 rowIndex++
@@ -279,14 +284,28 @@ internal class OdtBodyParser(
             "svg:title", "svg:desc" -> altText = StringBuilder()
             "text:tab" -> appendText("\t")
             "text:line-break" -> appendText("\n")
-            "text:s" -> repeat(p.countAttr("text:c")) { appendText(" ") }
+            "text:s" -> repeat(p.countAttr("text:c", MAX_TEXT_SPACES)) { appendText(" ") }
         }
     }
 
     private fun onEnd(p: XmlPullParser) {
         when (p.name) {
             "table:table-row" -> if (tableDepth == 1) {
-                tableUsable = grid.commitRow(rowLimit = OfficeTextExtractor.MAX_TABLE_ROWS)
+                val repeat = rowRepeat.coerceAtMost(MAX_TABLE_ROW_REPEAT)
+                val canRepeat = repeat == 1 || (verticalCoveredUntil.isEmpty() && grid.row.none { !it.origin || it.rowspan > 1 })
+                val times = if (canRepeat) repeat else 1
+                val template = if (times > 1) grid.row.map { it.copy() } else emptyList()
+                for (i in 0 until times) {
+                    if (i > 0) {
+                        grid.row = template.map { it.copy() }.toMutableList()
+                        rowIndex++
+                    }
+                    if (!grid.commitRow(rowLimit = OfficeTextExtractor.MAX_TABLE_ROWS)) {
+                        tableUsable = false
+                        break
+                    }
+                }
+                rowRepeat = 1
             }
             "table:table-cell" -> if (inCell && tableDepth == 1) endCell()
             "draw:text-box" -> if (tableDepth == 0 && textBoxes.isNotEmpty()) {

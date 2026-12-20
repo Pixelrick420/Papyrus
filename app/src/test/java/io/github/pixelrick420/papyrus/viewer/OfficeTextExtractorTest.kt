@@ -115,7 +115,7 @@ class OfficeTextExtractorTest {
 
         assertEquals(
             listOf(
-                OfficeBlock.Paragraph("a" + " ".repeat(MAX_MERGE_SPAN) + "b"),
+                OfficeBlock.Paragraph("a" + " ".repeat(256) + "b"),
                 OfficeBlock.Paragraph("c d"),
             ),
             extractOdt(bytes),

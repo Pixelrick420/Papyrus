@@ -11,18 +11,26 @@ class ImageSizingTest {
 
     @Test
     fun `sample size halves until the target width is met`() {
-        assertEquals(1, ImageSizing.sampleSize(1_000, 1_000))
-        assertEquals(1, ImageSizing.sampleSize(1_000, 600))
-        assertEquals(2, ImageSizing.sampleSize(1_000, 400))
-        assertEquals(4, ImageSizing.sampleSize(1_000, 200))
-        assertEquals(8, ImageSizing.sampleSize(1_000, 100))
-        assertEquals(512, ImageSizing.sampleSize(1_000, 1))
+        assertEquals(1, ImageSizing.sampleSize(1_000, 500, 1_000, 4_096))
+        assertEquals(1, ImageSizing.sampleSize(1_000, 500, 600, 4_096))
+        assertEquals(2, ImageSizing.sampleSize(1_000, 500, 400, 4_096))
+        assertEquals(4, ImageSizing.sampleSize(1_000, 500, 200, 4_096))
+        assertEquals(8, ImageSizing.sampleSize(1_000, 500, 100, 4_096))
+        assertEquals(256, ImageSizing.sampleSize(1_000, 500, 1, 4_096))
+    }
+
+    @Test
+    fun `sample size also respects height and the max edge`() {
+        assertEquals(4, ImageSizing.sampleSize(1_000, 8_000, 1_000, 2_000))
+        assertEquals(8, ImageSizing.sampleSize(8_000, 1_000, 1_000, 4_096))
     }
 
     @Test
     fun `a degenerate size or target never samples`() {
-        assertEquals(1, ImageSizing.sampleSize(0, 100))
-        assertEquals(1, ImageSizing.sampleSize(100, 0))
+        assertEquals(1, ImageSizing.sampleSize(0, 100, 100, 4_096))
+        assertEquals(1, ImageSizing.sampleSize(100, 0, 100, 4_096))
+        assertEquals(1, ImageSizing.sampleSize(100, 100, 0, 4_096))
+        assertEquals(1, ImageSizing.sampleSize(100, 100, 100, 0))
     }
 
     @Test

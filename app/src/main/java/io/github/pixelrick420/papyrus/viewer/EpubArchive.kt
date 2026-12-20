@@ -54,7 +54,7 @@ internal class EpubArchive(
                 val buffer = ByteArray(MEDIA_COPY_BUFFER)
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val name = entry.name
+                    val name = normalizeZipEntryName(entry.name)
                     if (!isSafeEntryName(name)) continue
                     if (entry.isDirectory) continue
 
@@ -90,8 +90,12 @@ internal fun isSafeEntryName(name: String): Boolean {
     if (name.isEmpty() || name.contains('\u0000')) return false
     if (name.startsWith('/') || name.startsWith('\\')) return false
     if (name.length >= 2 && name[1] == ':' && name[0].isLetter()) return false
-    return name.split('/', '\\').none { it == ".." }
+    val segments = name.split('/', '\\')
+    if (segments.any { it == ".." }) return false
+    return segments.none { it == "." && segments.size > 1 }
 }
+
+internal fun normalizeZipEntryName(name: String): String = name.removePrefix("./")
 
 private val URL_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
