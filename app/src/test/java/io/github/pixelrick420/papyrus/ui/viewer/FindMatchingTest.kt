@@ -131,6 +131,69 @@ class FindMatchingTest {
         assertEquals(listOf(7..23), ranges)
         assertEquals(1, countOccurrences(text, listOf(span), "target"))
     }
+
+    @Test
+    fun `folded matching agrees with the old case-insensitive scan`() {
+        val samples = listOf(
+            "alpha beta alpha" to "ALPHA",
+            "Straße STRASSE" to "straße",
+            "İstanbul istanbul" to "istanbul",
+            "e\u0301cole café" to "é",
+            "a😀b😀c" to "😀",
+            "line one\r\nline two" to "one\r\nline",
+            "hello\nworld" to "o\nw",
+        )
+        for ((text, query) in samples) {
+            val expected = oldRanges(text, query)
+            val actual = findMatchRanges(text, query)
+            assertEquals("query=$query", expected, actual)
+        }
+    }
+
+    private fun oldRanges(text: String, query: String): List<IntRange> {
+        val folded = oldFold(text)
+        val needle = oldFold(query).text
+        if (needle.isEmpty() || folded.text.length < needle.length) return emptyList()
+        val ranges = ArrayList<IntRange>()
+        var from = 0
+        while (true) {
+            val at = folded.text.indexOf(needle, from, ignoreCase = true)
+            if (at < 0) break
+            val end = at + needle.length
+            ranges += folded.starts[at] until folded.ends[end - 1]
+            from = end
+        }
+        return ranges
+    }
+
+    private data class OldFold(val text: String, val starts: IntArray, val ends: IntArray)
+
+    private fun oldFold(value: String): OldFold {
+        val out = StringBuilder(value.length)
+        val starts = ArrayList<Int>(value.length)
+        val ends = ArrayList<Int>(value.length)
+        val boundary = java.text.BreakIterator.getCharacterInstance()
+        boundary.setText(value)
+        var start = boundary.first()
+        var end = boundary.next()
+        while (end != java.text.BreakIterator.DONE) {
+            val normalized = java.text.Normalizer.normalize(value.substring(start, end), java.text.Normalizer.Form.NFC)
+                .lowercase(java.util.Locale.ROOT)
+            var j = 0
+            while (j < normalized.length) {
+                val cp = normalized.codePointAt(j)
+                for (c in Character.toChars(cp)) {
+                    out.append(c)
+                    starts += start
+                    ends += end
+                }
+                j += Character.charCount(cp)
+            }
+            start = end
+            end = boundary.next()
+        }
+        return OldFold(out.toString(), starts.toIntArray(), ends.toIntArray())
+    }
 }
 
 private class FakeSpanned(

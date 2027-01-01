@@ -62,36 +62,6 @@ fun searchChunks(
     return matches
 }
 
-private data class FoldedText(val text: String, val starts: IntArray, val ends: IntArray) {
-    fun originalStart(index: Int): Int = if (index >= starts.size) (ends.lastOrNull() ?: 0) else starts[index]
-}
-
-private fun foldForSearch(value: String): FoldedText {
-    val out = StringBuilder(value.length)
-    val starts = ArrayList<Int>(value.length)
-    val ends = ArrayList<Int>(value.length)
-    val boundary = java.text.BreakIterator.getCharacterInstance()
-    boundary.setText(value)
-    var start = boundary.first()
-    var end = boundary.next()
-    while (end != java.text.BreakIterator.DONE) {
-        val normalized = java.text.Normalizer.normalize(value.substring(start, end), java.text.Normalizer.Form.NFC).lowercase(java.util.Locale.ROOT)
-        var j = 0
-        while (j < normalized.length) {
-            val cp = normalized.codePointAt(j)
-            for (c in Character.toChars(cp)) {
-                out.append(c)
-                starts += start
-                ends += end
-            }
-            j += Character.charCount(cp)
-        }
-        start = end
-        end = boundary.next()
-    }
-    return FoldedText(out.toString(), starts.toIntArray(), ends.toIntArray())
-}
-
 private class RecentChunks {
     private val indexes = ArrayList<Int>()
     private val starts = ArrayList<Long>()
