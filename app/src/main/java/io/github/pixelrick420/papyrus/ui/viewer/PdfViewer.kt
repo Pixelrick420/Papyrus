@@ -206,7 +206,8 @@ internal fun PdfViewer(
 
     // A page can be taller than the screen, so a step to another match on it has to scroll to that
     // match. This brings the page in; the page then scrolls to its own current match, once per step.
-    val reveal = remember(activePage, activeOccurrence, pageMatches, viewportShrinks) { RevealTicket() }
+    val activePageMatches = activePage?.let { pageMatches[it] }
+    val reveal = remember(activePage, activeOccurrence, activePageMatches, viewportShrinks) { RevealTicket() }
     LaunchedEffect(reveal) {
         activePage?.takeIf { it >= 0 && it < source.pageCount }
             ?.let { listState.scrollToItemUnlessVisible(it) }

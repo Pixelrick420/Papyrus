@@ -106,7 +106,6 @@ import io.github.pixelrick420.papyrus.ui.viewer.ArrivalHighlight
 import io.github.pixelrick420.papyrus.ui.viewer.asText
 import io.github.pixelrick420.papyrus.ui.viewer.clampScale
 import io.github.pixelrick420.papyrus.ui.viewer.countOccurrences
-import io.github.pixelrick420.papyrus.ui.viewer.findBlockHits
 import io.github.pixelrick420.papyrus.ui.viewer.findChunkHits
 import io.github.pixelrick420.papyrus.ui.viewer.findMatchRanges
 import io.github.pixelrick420.papyrus.ui.viewer.MarkdownRenderDispatcher
@@ -1539,7 +1538,20 @@ class ViewerViewModel(
                     _state.update { it.copy(find = it.find.withSearchFailed(requested)) }
                     return@launch
                 }
-                val result = withContext(Dispatchers.IO) { computeHits(requested) }
+                val result = withContext(Dispatchers.IO) {
+                    computeHits(requested) { partial ->
+                        _state.update { state ->
+                            state.copy(
+                                find = state.find.withPartialSearched(
+                                    requested,
+                                    partial.hits,
+                                    partial.occurrences,
+                                    partial.pageMatches,
+                                ),
+                            )
+                        }
+                    }
+                }
                 _state.update {
                     it.copy(
                         find = it.find.withSearched(
@@ -1577,43 +1589,93 @@ class ViewerViewModel(
         val pageMatches: Map<Int, List<List<NormRect>>> = emptyMap(),
     )
 
-    private suspend fun computeHits(query: String, warnOverBudget: Boolean = true): FindResult {
+    private suspend fun computeHits(
+        query: String,
+        warnOverBudget: Boolean = true,
+        onProgress: (FindResult) -> Unit = {},
+    ): FindResult {
         if (query.isBlank()) return FindResult()
         return when (val content = _state.value.content) {
             is ViewerContent.PlainText -> {
-                // A newer keystroke cancels this job; the scan stops between chunks instead of finishing the file.
                 val running = currentCoroutineContext()
-                FindResult(hits = findChunkHits(content.chunks, query, MAX_TEXT_FIND_HITS) { !running.isActive })
+                FindResult(
+                    hits = findChunkHits(content.chunks, query, MAX_TEXT_FIND_HITS, { !running.isActive }) { hits ->
+                        onProgress(FindResult(hits = hits))
+                    },
+                )
             }
-            is ViewerContent.Office -> FindResult(hits = findBlockHits(content.blocks, query))
-            // One Spanned, every match lit at once: no target to step, count must be right.
-            is ViewerContent.Markdown ->
-                FindResult(occurrences = countOccurrences(content.text, query))
-            is ViewerContent.Pdf -> findPdfPages(query, warnOverBudget)
-            is ViewerContent.Slides -> findSlidePages(content.slidePages, query, content.hidden)
+            is ViewerContent.Office -> findOfficeHits(content.blocks, query, onProgress)
+            is ViewerContent.Markdown -> FindResult(occurrences = countOccurrences(content.text, query))
+            is ViewerContent.Pdf -> findPdfPages(query, warnOverBudget, onProgress)
+            is ViewerContent.Slides -> findSlidePages(content.slidePages, query, content.hidden, onProgress)
             else -> FindResult()
         }
     }
 
-    private fun findSlidePages(pages: List<PdfPageText>, query: String, hidden: Set<Int> = emptySet()): FindResult {
+    private suspend fun findSlidePages(
+        pages: List<PdfPageText>,
+        query: String,
+        hidden: Set<Int> = emptySet(),
+        onProgress: (FindResult) -> Unit = {},
+    ): FindResult {
+        val running = currentCoroutineContext()
         val hits = ArrayList<Int>()
         val pageMatches = HashMap<Int, List<List<NormRect>>>()
+        var lastPublish = 0L
+        var firstPublished = false
         for ((index, page) in pages.withIndex()) {
+            running.ensureActive()
             if (index in hidden) continue
             val match = page.matches(query)
             if (match.count == 0) continue
             repeat(match.count) { hits += index }
             if (match.groups.any { it.isNotEmpty() }) pageMatches[index] = match.groups
+            val now = System.nanoTime()
+            val due = !firstPublished || now - lastPublish >= FIND_PROGRESS_NANOS
+            if (due) {
+                onProgress(FindResult(hits = hits.toList(), pageMatches = pageMatches.toMap()))
+                lastPublish = now
+                firstPublished = true
+            }
         }
         return FindResult(hits = hits, pageMatches = pageMatches)
     }
 
+    private suspend fun findOfficeHits(
+        blocks: List<OfficeBlock>,
+        query: String,
+        onProgress: (FindResult) -> Unit = {},
+    ): FindResult {
+        if (query.isBlank()) return FindResult()
+        val running = currentCoroutineContext()
+        val hits = ArrayList<Int>()
+        var lastPublish = 0L
+        var firstPublished = false
+        blocks.forEachIndexed { index, block ->
+            running.ensureActive()
+            val count = countOccurrences(block, query)
+            if (count <= 0) return@forEachIndexed
+            repeat(count) { hits += index }
+            val now = System.nanoTime()
+            val due = !firstPublished || now - lastPublish >= FIND_PROGRESS_NANOS
+            if (due) {
+                onProgress(FindResult(hits = hits.toList()))
+                lastPublish = now
+                firstPublished = true
+            }
+        }
+        return FindResult(hits = hits)
+    }
+
     // The platform engine's own search answers first: it reads the page it already renders, so even a file too large to parse again stays searchable.
-    private suspend fun findPdfPages(query: String, warnOverBudget: Boolean): FindResult {
+    private suspend fun findPdfPages(
+        query: String,
+        warnOverBudget: Boolean,
+        onProgress: (FindResult) -> Unit = {},
+    ): FindResult {
         val source = (_state.value.content as? ViewerContent.Pdf)?.source
         val found = HashMap<Int, PdfPageText.PageMatches>()
         val missed = ArrayList<Int>()
-        // A newer keystroke cancels this job; the scan stops between pages instead of finishing the file.
         val running = currentCoroutineContext()
         if (source != null) {
             for (index in 0 until source.pageCount) {
@@ -1636,11 +1698,20 @@ class ViewerViewModel(
         }
         val hits = ArrayList<Int>()
         val pageMatches = HashMap<Int, List<List<NormRect>>>()
+        var lastPublish = 0L
+        var firstPublished = false
         for (index in found.keys.sorted()) {
             val match = found[index] ?: continue
             if (match.count == 0) continue
             repeat(match.count) { hits += index }
             if (match.groups.any { it.isNotEmpty() }) pageMatches[index] = match.groups
+            val now = System.nanoTime()
+            val due = !firstPublished || now - lastPublish >= FIND_PROGRESS_NANOS
+            if (due) {
+                onProgress(FindResult(hits = hits.toList(), pageMatches = pageMatches.toMap()))
+                lastPublish = now
+                firstPublished = true
+            }
         }
         return FindResult(hits = hits, pageMatches = pageMatches)
     }
@@ -1772,6 +1843,7 @@ class ViewerViewModel(
         // A hit is a boxed index; past this a counter says nothing more and the list only costs heap.
         const val MAX_TEXT_FIND_HITS = 100_000
         const val FIND_DEBOUNCE_MILLIS = 200L
+        const val FIND_PROGRESS_NANOS = 100_000_000L
         const val KEY_ENCODING = "encoding"
 
         const val KEY_SAVED_DOCUMENT_ID = "savedDocumentId"

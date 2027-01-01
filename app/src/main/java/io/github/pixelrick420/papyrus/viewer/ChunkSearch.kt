@@ -8,6 +8,7 @@ fun searchChunks(
     chunks: List<String>,
     query: String,
     limit: Int = Int.MAX_VALUE,
+    onProgress: (List<ChunkMatch>) -> Unit = {},
     shouldStop: () -> Boolean = { false },
 ): List<ChunkMatch> {
     if (query.isEmpty() || limit <= 0) return emptyList()
@@ -20,10 +21,22 @@ fun searchChunks(
     var carryStart = 0L
     val recent = RecentChunks()
     var documentStart = 0L
+    var lastPublish = 0L
+    var firstPublished = false
+
+    fun publish(force: Boolean = false) {
+        val now = System.nanoTime()
+        val due = force || !firstPublished || now - lastPublish >= 100_000_000L
+        if (!due) return
+        onProgress(matches.toList())
+        lastPublish = now
+        firstPublished = true
+    }
 
     for (index in chunks.indices) {
         if (matches.size >= limit || shouldStop()) break
         val chunk = chunks[index]
+        val before = matches.size
         if (!carries) {
             val folded = foldForSearch(chunk)
             var from = 0
@@ -35,6 +48,7 @@ fun searchChunks(
                 from = at + needle.text.length
             }
             documentStart += chunk.length + 1
+            if (matches.size != before) publish()
             continue
         }
 
@@ -58,7 +72,9 @@ fun searchChunks(
         carryStart = combinedStart + tailFromOriginal
         recent.dropBefore(carryStart)
         documentStart += chunk.length + 1
+        if (matches.size != before) publish()
     }
+    publish(force = true)
     return matches
 }
 

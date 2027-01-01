@@ -146,7 +146,14 @@ fun findChunkHits(
     query: String,
     limit: Int = Int.MAX_VALUE,
     shouldStop: () -> Boolean = { false },
-): List<Int> = searchChunks(chunks, query, limit, shouldStop).map { it.chunk }
+    onProgress: (List<Int>) -> Unit = {},
+): List<Int> = searchChunks(
+    chunks,
+    query,
+    limit,
+    onProgress = { matches -> onProgress(matches.map { it.chunk }) },
+    shouldStop = shouldStop,
+).map { it.chunk }
 
 fun findBlockHits(blocks: List<OfficeBlock>, query: String): List<Int> {
     if (query.isBlank()) return emptyList()
@@ -172,12 +179,15 @@ internal fun officeCellLines(cell: OfficeCell): List<String> = cell.text.split('
 
 internal fun officeCellRichLines(cell: OfficeCell): List<LineText> = splitLines(cell.text, cell.spans)
 
-internal fun countOccurrences(block: OfficeBlock, query: String): Int = when (block) {
+internal fun countOccurrences(block: OfficeBlock, query: String, shouldStop: () -> Boolean = { false }): Int = when (block) {
     is OfficeBlock.Heading -> countOccurrences(block.text, block.spans, query)
     is OfficeBlock.Paragraph -> countOccurrences(block.text, block.spans, query)
     is OfficeBlock.ListItem -> countOccurrences(block.text, block.spans, query)
     is OfficeBlock.Note -> countOccurrences(block.text, block.spans, query)
-    is OfficeBlock.Table -> block.rows.sumOf { row -> row.sumOf { cell -> countOccurrences(cell, query) } }
+    is OfficeBlock.Table -> block.rows.sumOf { row ->
+        if (shouldStop()) return 0
+        row.sumOf { cell -> countOccurrences(cell, query) }
+    }
     is OfficeBlock.Image -> 0
     OfficeBlock.Divider -> 0
 }
