@@ -78,6 +78,9 @@ import io.github.pixelrick420.papyrus.viewer.pptx.SlideDeckLoader
 import io.github.pixelrick420.papyrus.viewer.pptx.SlidePageSource
 import io.github.pixelrick420.papyrus.viewer.pptx.slideOutline
 import io.github.pixelrick420.papyrus.viewer.PdfPageText
+import io.github.pixelrick420.papyrus.viewer.PdfTextExtractor
+import io.github.pixelrick420.papyrus.viewer.FIND_PROGRESS_NANOS
+import io.github.pixelrick420.papyrus.viewer.scanPdfPages
 import io.github.pixelrick420.papyrus.viewer.PdfPageLink
 import io.github.pixelrick420.papyrus.viewer.LatexSpanFactory
 import io.github.pixelrick420.papyrus.viewer.MarkdownFootnotes
@@ -422,7 +425,9 @@ class ViewerViewModel(
         notify = { res -> _messages.value = UiText(res) },
     )
 
-    private var pdfPageText: List<PdfPageText>? = null
+    /** Pages read by find are kept for later keystrokes, up to the same box budget as extraction. */
+    private val pdfFindPages = HashMap<Int, PdfPageText>()
+    private var pdfFindBoxedChars = 0
 
     /** The over-budget file is mentioned once per find session, not once per keystroke. */
     private var findBudgetWarned = false
@@ -519,8 +524,9 @@ class ViewerViewModel(
 
     private suspend fun load() {
         // A re-load (after a re-grant) points at a new URI, so every URI-keyed cache from the
-        // previous load is stale: drop the extracted find text and the decrypted copy.
-        pdfPageText = null
+        // previous load is stale: drop the decrypted copy.
+        pdfFindPages.clear()
+        pdfFindBoxedChars = 0
         findBudgetWarned = false
         slideIndexJob?.cancel()
         val previous = _state.value.content
@@ -1519,7 +1525,8 @@ class ViewerViewModel(
 
     fun closeFind() {
         findJob?.cancel()
-        pdfPageText = null
+        pdfFindPages.clear()
+        pdfFindBoxedChars = 0
         _state.update { it.copy(find = FindState()) }
     }
 
@@ -1673,47 +1680,33 @@ class ViewerViewModel(
         warnOverBudget: Boolean,
         onProgress: (FindResult) -> Unit = {},
     ): FindResult {
-        val source = (_state.value.content as? ViewerContent.Pdf)?.source
-        val found = HashMap<Int, PdfPageText.PageMatches>()
-        val missed = ArrayList<Int>()
-        val running = currentCoroutineContext()
-        if (source != null) {
-            for (index in 0 until source.pageCount) {
-                running.ensureActive()
-                val match = source.platformSearch(index, query)
-                if (match == null) missed += index else found[index] = match
-            }
-        }
-        if (source == null || missed.isNotEmpty()) {
-            if (overFindBudget(warnOverBudget)) {
-                if (source == null) return FindResult()
-            } else {
-                val pages = pdfPageText ?: extractPageText().also { pdfPageText = it }
-                for (index in if (source == null) pages.indices else missed) {
-                    running.ensureActive()
-                    val page = pages.getOrNull(index) ?: continue
-                    found[index] = page.matches(query)
-                }
-            }
-        }
-        val hits = ArrayList<Int>()
-        val pageMatches = HashMap<Int, List<List<NormRect>>>()
-        var lastPublish = 0L
-        var firstPublished = false
-        for (index in found.keys.sorted()) {
-            val match = found[index] ?: continue
-            if (match.count == 0) continue
-            repeat(match.count) { hits += index }
-            if (match.groups.any { it.isNotEmpty() }) pageMatches[index] = match.groups
-            val now = System.nanoTime()
-            val due = !firstPublished || now - lastPublish >= FIND_PROGRESS_NANOS
-            if (due) {
-                onProgress(FindResult(hits = hits.toList(), pageMatches = pageMatches.toMap()))
-                lastPublish = now
-                firstPublished = true
-            }
-        }
-        return FindResult(hits = hits, pageMatches = pageMatches)
+        val source = (_state.value.content as? ViewerContent.Pdf)?.source ?: return FindResult()
+        val texts = pageSource()
+        val overBudget = overFindBudget(warnOverBudget)
+        val result = scanPdfPages(
+            pageCount = source.pageCount,
+            query = query,
+            overBudget = overBudget,
+            platformSearch = { index -> source.platformSearch(index, query) },
+            pageText = { index -> resolvePdfPageText(index, texts) },
+            onProgress = { partial -> onProgress(FindResult(partial.hits, pageMatches = partial.pageMatches)) },
+        )
+        return FindResult(result.hits, pageMatches = result.pageMatches)
+    }
+
+    private suspend fun resolvePdfPageText(index: Int, texts: PdfPageTextSource?): PdfPageText? {
+        pdfFindPages[index]?.let { return it }
+        val read = texts?.page(index) ?: platformPageText(index) ?: return null
+        rememberPdfFindPage(index, read)
+        return read
+    }
+
+    private fun rememberPdfFindPage(index: Int, text: PdfPageText) {
+        if (index in pdfFindPages) return
+        if (!text.hasBoxes && text.text.isNotBlank()) return
+        if (pdfFindBoxedChars + text.text.length > PdfTextExtractor.MAX_BOXED_CHARS) return
+        pdfFindPages[index] = text
+        pdfFindBoxedChars += text.text.length
     }
 
     // Past the budget find reports no matches and says why, once per find session: parsing the
@@ -1727,15 +1720,11 @@ class ViewerViewModel(
         return true
     }
 
-    // Every page's text on the one document [pageText] and [pageLinks] share, so a second parse never sits on the heap beside the first.
-    // Empty when unreadable; rethrows CancellationException, since catching it caches empty text and breaks find.
-    private suspend fun extractPageText(): List<PdfPageText> = pageSource()?.allPages() ?: emptyList()
-
     // The open platform engine is asked first (it is what TalkBack, selection and read-aloud see), then PDFBox; either reading is kept under the document's bytes, so a page is read once until the file changes.
     suspend fun pageText(index: Int): PdfPageText? {
         val content = _state.value.content
         if (content is ViewerContent.Slides) return content.slidePages.getOrNull(index)
-        pdfPageText?.getOrNull(index)?.takeIf { it.hasBoxes || it.text.isBlank() }?.let { return it }
+        pdfFindPages[index]?.let { return it }
         val texts = pageSource()
         texts?.cached(index, fromPlatform = true)?.let { return it }
         platformPageText(index)?.let { read ->
@@ -1843,7 +1832,6 @@ class ViewerViewModel(
         // A hit is a boxed index; past this a counter says nothing more and the list only costs heap.
         const val MAX_TEXT_FIND_HITS = 100_000
         const val FIND_DEBOUNCE_MILLIS = 200L
-        const val FIND_PROGRESS_NANOS = 100_000_000L
         const val KEY_ENCODING = "encoding"
 
         const val KEY_SAVED_DOCUMENT_ID = "savedDocumentId"

@@ -14,7 +14,7 @@ object PdfTextExtractor {
 
     // Characters document-wide whose boxes are kept (16 bytes each, about 32 MB); past it pages stay
     // searchable but not highlightable.
-    private const val MAX_BOXED_CHARS = 2_000_000
+    internal const val MAX_BOXED_CHARS = 2_000_000
 
     // Box height as a fraction of font size; PdfBox's `heightDir` is ~20% short of the real ascender.
     private const val ASCENT_FRACTION = 0.8f
