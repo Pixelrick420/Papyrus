@@ -220,7 +220,20 @@ fun MarkdownViewer(
         if (viewState.isLatest(paintKey)) rendered = fresh
     }
     val settledQuery = rememberSettledQuery(findQuery)
-    val highlighted = rememberHighlightedText(rendered, settledQuery)
+    val matches by produceState(initialValue = emptyList<IntRange>(), text, settledQuery) {
+        value = if (settledQuery.isBlank()) {
+            emptyList()
+        } else {
+            withContext(MarkdownRenderDispatcher) { findMatchRanges(text, settledQuery) }
+        }
+    }
+    val highlighted by produceState(initialValue = rendered, rendered, matches) {
+        value = if (matches.isEmpty()) {
+            rendered
+        } else {
+            withContext(MarkdownRenderDispatcher) { rendered.withHighlightRanges(matches) }
+        }
+    }
     val sections = remember(text, truncationNotice) {
         val tail = truncationNotice?.let { text.lastIndexOf(it) }?.takeIf { it >= 0 } ?: text.length
         foldSections(text, text.headingMarks(), tail)
@@ -235,9 +248,6 @@ fun MarkdownViewer(
                 viewState.setFolded(next)
             }
         }
-    }
-    val matches = remember(text, settledQuery) {
-        if (settledQuery.isBlank()) emptyList() else findMatchRanges(text, settledQuery)
     }
     val shownFolded = remember(viewState.folded, matches, sections) {
         viewState.folded.openForFind(matches, sections)
@@ -708,13 +718,9 @@ private fun rememberSettledQuery(query: String): String {
     return settled
 }
 
-@Composable
-private fun rememberHighlightedText(text: Spanned, query: String): Spanned =
-    remember(text, query) { if (query.isBlank()) text else text.withHighlight(query) }
-
-private fun Spanned.withHighlight(query: String): Spanned {
+private fun Spanned.withHighlightRanges(ranges: List<IntRange>): Spanned {
     val result = SpannableString(this)
-    for (range in findMatchRanges(this, query)) {
+    for (range in ranges) {
         // One span object per match: `setSpan` moves an object attached elsewhere, so a shared
         // instance left only the last match highlighted.
         result.setSpan(
