@@ -268,8 +268,7 @@ data class FindState(
             hits = hits,
             occurrences = occurrences,
             pageMatches = pageMatches,
-            // Reset to the first hit; the old index can point past a shorter list.
-            position = if (hits.isEmpty()) -1 else 0,
+            position = if (position in hits.indices) position else if (hits.isEmpty()) -1 else 0,
             searching = false,
         )
     }
@@ -523,6 +522,8 @@ class ViewerViewModel(
     }
 
     private suspend fun load() {
+        // An in-flight search must not finish against the old content and clear the searching flag.
+        findJob?.cancel()
         // A re-load (after a re-grant) points at a new URI, so every URI-keyed cache from the
         // previous load is stale: drop the decrypted copy.
         pdfFindPages.clear()
@@ -1762,6 +1763,7 @@ class ViewerViewModel(
             }
             if (ok) {
                 _state.update { it.copy(needsRegrant = false) }
+                findJob?.cancel()
                 _state.update { it.copy(content = ViewerContent.Loading) }
                 load()
             } else {

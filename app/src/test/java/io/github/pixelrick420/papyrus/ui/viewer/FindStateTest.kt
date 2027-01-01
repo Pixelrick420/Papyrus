@@ -177,6 +177,16 @@ class FindStateTest {
     }
 
     @Test
+    fun `the final result keeps a position chosen during progressive search`() {
+        val state = FindState(query = "ab", hits = listOf(2, 5), position = 1, searching = true)
+        val final = state.withSearched("ab", hits = listOf(2, 5, 9), occurrences = 0)
+
+        assertEquals(1, final.position)
+        assertEquals(5, final.activeIndex)
+        assertFalse(final.searching)
+    }
+
+    @Test
     fun `stale partial results are ignored`() {
         val state = FindState(query = "abc", hits = listOf(1), position = 0, searching = true)
         val partial = state.withPartialSearched("ab", hits = listOf(9), occurrences = 0)

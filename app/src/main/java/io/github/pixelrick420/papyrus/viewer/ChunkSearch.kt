@@ -26,7 +26,7 @@ fun searchChunks(
 
     fun publish(force: Boolean = false) {
         val now = System.nanoTime()
-        val due = force || !firstPublished || now - lastPublish >= 100_000_000L
+        val due = force || !firstPublished || now - lastPublish >= FIND_PROGRESS_NANOS
         if (!due) return
         onProgress(matches.toList())
         lastPublish = now
