@@ -226,6 +226,7 @@ data class FindState(
     /** PDF only, by page index; a wrapping match is several rectangles but one entry, unless past
      * the box budget. */
     val pageMatches: Map<Int, List<List<NormRect>>> = emptyMap(),
+    val searching: Boolean = false,
 ) {
     val count: Int get() = if (hits.isNotEmpty()) hits.size else occurrences
 
@@ -240,10 +241,18 @@ data class FindState(
     }
 
     /** Applies the query synchronously; delaying it reverts the typed character. */
-    fun withQueryEchoed(query: String): FindState = copy(
-        query = query,
-        position = if (query == this.query) position else -1,
-    )
+    fun withQueryEchoed(query: String): FindState = if (query == this.query) {
+        this
+    } else {
+        copy(
+            query = query,
+            hits = emptyList(),
+            position = -1,
+            occurrences = 0,
+            pageMatches = emptyMap(),
+            searching = query.isNotBlank(),
+        )
+    }
 
     /** Ignored unless it still describes the query in the box. */
     fun withSearched(
@@ -259,8 +268,28 @@ data class FindState(
             pageMatches = pageMatches,
             // Reset to the first hit; the old index can point past a shorter list.
             position = if (hits.isEmpty()) -1 else 0,
+            searching = false,
         )
     }
+
+    fun withPartialSearched(
+        query: String,
+        hits: List<Int>,
+        occurrences: Int,
+        pageMatches: Map<Int, List<List<NormRect>>> = emptyMap(),
+    ): FindState {
+        if (this.query != query) return this
+        return copy(
+            hits = hits,
+            occurrences = occurrences,
+            pageMatches = pageMatches,
+            position = if (position in hits.indices) position else if (hits.isEmpty()) -1 else 0,
+            searching = true,
+        )
+    }
+
+    fun withSearchFailed(query: String): FindState =
+        if (this.query != query) this else copy(searching = false)
 }
 
 private fun List<Int>.firstIndexOf(value: Int): Int {
@@ -334,6 +363,15 @@ private fun ViewerContent.closePageSource() {
         is ViewerContent.Slides -> source.close()
         else -> Unit
     }
+}
+
+private fun ViewerContent.isSearchable(): Boolean = when (this) {
+    is ViewerContent.PlainText,
+    is ViewerContent.Office,
+    is ViewerContent.Markdown,
+    is ViewerContent.Pdf,
+    is ViewerContent.Slides -> true
+    else -> false
 }
 
 private fun SlideDeck.toContent(): ViewerContent.Slides = ViewerContent.Slides(
@@ -529,10 +567,13 @@ class ViewerViewModel(
             loadPdfForm()
             autosaveIfEnabled()
             val term = pendingArrivalTerm
+            val query = _state.value.find.query
             pendingArrivalTerm = null
             if (term != null) {
                 if (restore != null) withTimeoutOrNull(ARRIVAL_RESTORE_TIMEOUT_MILLIS) { restoreGate?.await() }
                 applyArrival(term, content)
+            } else if (query.isNotBlank() && _state.value.find.searching) {
+                if (content.isSearchable()) updateFindQuery(query) else _state.update { it.copy(find = it.find.withSearchFailed(query)) }
             }
         } finally {
             // A cancelled load that never swapped state must leave the still-visible source open.
@@ -1478,6 +1519,8 @@ class ViewerViewModel(
     }
 
     fun closeFind() {
+        findJob?.cancel()
+        pdfPageText = null
         _state.update { it.copy(find = FindState()) }
     }
 
@@ -1485,11 +1528,32 @@ class ViewerViewModel(
     fun updateFindQuery(query: String) {
         _state.update { it.copy(find = it.find.withQueryEchoed(query)) }
         findJob?.cancel()
+        if (query.isBlank()) return
+        val requested = query
         findJob = viewModelScope.launch {
-            delay(FIND_DEBOUNCE_MILLIS)
-            val result = withContext(Dispatchers.IO) { computeHits(query) }
-            _state.update {
-                it.copy(find = it.find.withSearched(query, result.hits, result.occurrences, result.pageMatches))
+            try {
+                delay(FIND_DEBOUNCE_MILLIS)
+                val content = _state.value.content
+                if (content is ViewerContent.Loading) return@launch
+                if (!content.isSearchable()) {
+                    _state.update { it.copy(find = it.find.withSearchFailed(requested)) }
+                    return@launch
+                }
+                val result = withContext(Dispatchers.IO) { computeHits(requested) }
+                _state.update {
+                    it.copy(
+                        find = it.find.withSearched(
+                            requested,
+                            result.hits,
+                            result.occurrences,
+                            result.pageMatches,
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { it.copy(find = it.find.withSearchFailed(requested)) }
             }
         }
     }

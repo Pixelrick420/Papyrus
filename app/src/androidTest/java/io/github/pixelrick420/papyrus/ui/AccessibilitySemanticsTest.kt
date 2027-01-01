@@ -193,6 +193,49 @@ class AccessibilitySemanticsTest {
     }
 
     @Test
+    fun findShowsSpinnerWhileSearchingInsteadOfNoMatches() {
+        rule.setContent {
+            FindInFileBar(
+                query = "papyrus",
+                matchCount = 0,
+                currentMatch = -1,
+                canNavigate = false,
+                onQueryChange = {},
+                onNext = {},
+                onPrevious = {},
+                onClose = {},
+                searching = true,
+            )
+        }
+
+        rule.onNodeWithContentDescription(string(R.string.viewer_find_searching)).assertExists()
+        rule.onNodeWithText(string(R.string.viewer_find_none)).assertDoesNotExist()
+    }
+
+    @Test
+    fun findShowsPartialTotalWhileSearchingWithoutLiveRegion() {
+        rule.setContent {
+            FindInFileBar(
+                query = "papyrus",
+                matchCount = 12,
+                currentMatch = -1,
+                canNavigate = false,
+                onQueryChange = {},
+                onNext = {},
+                onPrevious = {},
+                onClose = {},
+                searching = true,
+            )
+        }
+
+        rule.onNodeWithText(string(R.string.viewer_find_partial, 12)).assert(
+            SemanticsMatcher("no live region") { node ->
+                node.config.getOrNull(SemanticsProperties.LiveRegion) == null
+            },
+        )
+    }
+
+    @Test
     fun searchSnippetReadsAsOneTextNode() {
         rule.setContent {
             SnippetText(text = "the scale of paper", highlights = listOf(4..8))

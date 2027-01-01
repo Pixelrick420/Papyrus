@@ -19,13 +19,16 @@ class FindStateTest {
     }
 
     @Test
-    fun `echoing a new query invalidates the cursor but leaves the hits visible`() {
-        // Hits stay so the counter still describes the last searched query; the cursor cannot.
-        val state = FindState(query = "a", hits = listOf(3, 7, 9), position = 2)
+    fun `echoing a new query clears stale results and marks searching`() {
+        val state = FindState(query = "a", hits = listOf(3, 7, 9), position = 2, occurrences = 3)
         val echoed = state.withQueryEchoed("ab")
 
-        assertEquals(listOf(3, 7, 9), echoed.hits)
+        assertEquals("ab", echoed.query)
+        assertEquals(emptyList<Int>(), echoed.hits)
         assertEquals(-1, echoed.position)
+        assertEquals(0, echoed.occurrences)
+        assertTrue(echoed.pageMatches.isEmpty())
+        assertTrue(echoed.searching)
         assertNull(echoed.activeIndex)
     }
 
@@ -80,12 +83,11 @@ class FindStateTest {
     }
 
     @Test
-    fun `echoing a keystroke leaves the previous rectangles on screen until the search lands`() {
-        // Highlights stay until the search lands, or they flicker on every keystroke.
+    fun `echoing a keystroke clears previous rectangles until the search lands`() {
         val rect = NormRect(0.1f, 0.2f, 0.3f, 0.25f)
         val matches = mapOf(2 to listOf(listOf(rect)))
         val state = FindState(query = "a", hits = listOf(2), pageMatches = matches)
-        assertEquals(matches, state.withQueryEchoed("ab").pageMatches)
+        assertTrue(state.withQueryEchoed("ab").pageMatches.isEmpty())
     }
 
     @Test
@@ -140,5 +142,52 @@ class FindStateTest {
         assertEquals(999, FindState(hits = hits, position = 999).activeOccurrence)
         assertEquals(0, FindState(hits = hits, position = 1000).activeOccurrence)
         assertEquals(999, FindState(hits = hits, position = hits.lastIndex).activeOccurrence)
+    }
+
+    @Test
+    fun `echoing a blank query clears results and stops searching`() {
+        val state = FindState(query = "a", hits = listOf(1), position = 0, searching = true)
+        val echoed = state.withQueryEchoed("")
+
+        assertEquals("", echoed.query)
+        assertTrue(echoed.hits.isEmpty())
+        assertEquals(0, echoed.occurrences)
+        assertFalse(echoed.searching)
+    }
+
+    @Test
+    fun `partial results keep the active position and stay searching`() {
+        val state = FindState(query = "ab", hits = listOf(2, 5), position = 1, searching = true)
+        val partial = state.withPartialSearched("ab", hits = listOf(2, 5, 9), occurrences = 0)
+
+        assertEquals(listOf(2, 5, 9), partial.hits)
+        assertEquals(1, partial.position)
+        assertEquals(5, partial.activeIndex)
+        assertTrue(partial.searching)
+    }
+
+    @Test
+    fun `the first partial result selects the first hit`() {
+        val state = FindState(query = "ab", searching = true)
+        val partial = state.withPartialSearched("ab", hits = listOf(4, 8), occurrences = 0)
+
+        assertEquals(0, partial.position)
+        assertEquals(4, partial.activeIndex)
+        assertTrue(partial.searching)
+    }
+
+    @Test
+    fun `stale partial results are ignored`() {
+        val state = FindState(query = "abc", hits = listOf(1), position = 0, searching = true)
+        val partial = state.withPartialSearched("ab", hits = listOf(9), occurrences = 0)
+
+        assertEquals(state, partial)
+    }
+
+    @Test
+    fun `search failure clears searching only for the current query`() {
+        val state = FindState(query = "ab", searching = true)
+        assertFalse(state.withSearchFailed("ab").searching)
+        assertTrue(state.withSearchFailed("a").searching)
     }
 }

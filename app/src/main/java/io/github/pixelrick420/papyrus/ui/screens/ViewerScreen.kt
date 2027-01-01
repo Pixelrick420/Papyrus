@@ -493,6 +493,7 @@ fun ViewerScreen(
                     onNext = viewModel::nextMatch,
                     onPrevious = viewModel::previousMatch,
                     onClose = closeFind,
+                    searching = find.searching,
                     dismissKeyboardOnStep = dismissKeyboardOnStep,
                     // End inset smaller: the close button's own padding brings its glyph to 16dp.
                     modifier = Modifier.padding(start = ScreenPadding, end = 4.dp, bottom = 8.dp),
